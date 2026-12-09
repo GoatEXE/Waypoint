@@ -3,9 +3,24 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { Pods, rosterSkill } from '../src/pods.js';
+import { Pods, mapLimit, rosterSkill } from '../src/pods.js';
 import { APPLY_SCRIPT, LEARNING_SCRIPT, SNAPSHOT_SCRIPT } from '../src/podLearning.js';
 import { fakeHermes } from './fakeHermes.js';
+
+test('pod task reads run a few at a time and keep their order', async () => {
+  let active = 0;
+  let peak = 0;
+  const results = await mapLimit([30, 10, 20, 5, 15, 1], 4, async (ms, index) => {
+    active += 1;
+    peak = Math.max(peak, active);
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    active -= 1;
+    return index;
+  });
+  assert.deepEqual(results, [0, 1, 2, 3, 4, 5]);
+  assert.equal(peak, 4);
+  assert.deepEqual(await mapLimit([], 4, async () => 1), []);
+});
 
 test('a pod is a board plus seat clones with a roster; closing it reviews learning before the clones go', async () => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'waypoint-pods-'));

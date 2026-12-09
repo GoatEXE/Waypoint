@@ -3,6 +3,7 @@ import { badRequest, conflict, lifecycleError, notFound, runtimeFailure } from '
 const SEAT_ID_RE = /^[a-z][a-z0-9-]{1,30}$/;
 const RESERVED = new Set(['default', 'ceo', 'hermes']);
 const DESCRIPTION_MAX = 200;
+const SEATS_TTL_MS = 2000;
 
 export const SEAT_SKILL = `---
 name: waypoint-seat
@@ -116,9 +117,33 @@ export class OrgSeats {
     this.config = config;
     this.hermes = hermes;
     this.excluded = async () => new Set();
+    this.seatsRead = null;
+  }
+
+  invalidate() {
+    this.seatsRead = null;
+  }
+
+  readSeats() {
+    if (this.seatsRead && (!this.seatsRead.at || Date.now() - this.seatsRead.at < SEATS_TTL_MS)) return this.seatsRead.promise;
+    const entry = { at: 0, promise: null };
+    entry.promise = this.#readSeats().then((seats) => {
+      if (this.seatsRead === entry) entry.at = Date.now();
+      return seats;
+    }, (error) => {
+      if (this.seatsRead === entry) this.seatsRead = null;
+      throw error;
+    });
+    this.seatsRead = entry;
+    return entry.promise;
   }
 
   async list() {
+    const [seats, excluded] = await Promise.all([this.readSeats(), this.excluded()]);
+    return { seats: seats.filter((seat) => !excluded.has(seat.id)) };
+  }
+
+  async #readSeats() {
     const result = await this.hermes.execPython(LIST_SEATS_SCRIPT, JSON.stringify({ skill: SEAT_SKILL }), { timeoutMs: 20000, outputLimitBytes: 256 * 1024 });
     const parsed = JSON.parse(String(result.stdout).trim().split('\n').pop());
     const seats = (parsed.seats || []).filter((seat) => SEAT_ID_RE.test(seat.id));
@@ -126,8 +151,7 @@ export class OrgSeats {
       const autoLoad = Array.isArray(seat.autoLoad) ? seat.autoLoad : [];
       if (!autoLoad.includes('waypoint-seat')) await this.#hermes(['-p', seat.id, 'config', 'set', 'skills.auto_load', JSON.stringify([...autoLoad, 'waypoint-seat'])]);
     }
-    const excluded = await this.excluded();
-    return { seats: seats.filter((seat) => !excluded.has(seat.id)).map(({ autoLoad, ...seat }) => seat) };
+    return seats.map(({ autoLoad, ...seat }) => seat);
   }
 
   async #profile(id, write = {}) {
@@ -170,6 +194,7 @@ export class OrgSeats {
       await this.#hermes(['-p', id, 'config', 'set', 'model.api_mode', SEAT_PROVIDERS[provider]]);
     }
     if (Object.keys(write).length) await this.#profile(id, write);
+    this.invalidate();
     return this.profile(id);
   }
 
@@ -192,6 +217,7 @@ export class OrgSeats {
       await this.hermes.execPython(WRITE_SOUL_SCRIPT, JSON.stringify({ id, soul: `# ${id}\n\nYou are the ${id} seat in this organization. ${description}\n\nWork comes to you as tasks on the organization's kanban board. Keep your discussion on the task thread so the team can follow it.\n` }));
     }
     await this.#hermes(['profile', 'describe', id, '--text', description]);
+    this.invalidate();
     return { seat: (await this.list()).seats.find((seat) => seat.id === id) || { id, description } };
   }
 

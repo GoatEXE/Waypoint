@@ -7,6 +7,21 @@ import { APPLY_SCRIPT, LEARNING_SCRIPT, SNAPSHOT_SCRIPT } from './podLearning.js
 const POD_NAME_RE = /^[a-z][a-z0-9-]{1,14}$/;
 const SEAT_ID_RE = /^[a-z][a-z0-9-]{1,30}$/;
 const PURPOSE_MAX = 300;
+const SHOW_CONCURRENCY = 4;
+
+export async function mapLimit(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await fn(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
 
 export function rosterSkill(pod) {
   const members = pod.seats.map((seat) => `- ${seat.id}: ${seat.description || seat.from} (cloned from ${seat.from})`).join('\n');
@@ -81,8 +96,7 @@ export class Pods {
     if (pod.status === 'closed') return { pod: pod.name, entries: [] };
     const { tasks } = await this.board.list({ board: pod.slug });
     const entries = [];
-    for (const task of tasks) {
-      const detail = await this.board.show(task.id);
+    for (const detail of await mapLimit(tasks, SHOW_CONCURRENCY, (task) => this.board.show(task.id))) {
       const about = { ref: detail.ref, title: detail.title };
       entries.push({ at: detail.createdAt, kind: 'task', author: detail.createdBy || 'user', text: detail.body, to: detail.assignee, ...about });
       for (const comment of detail.comments) entries.push({ at: comment.at, kind: 'comment', author: comment.author, text: comment.body, ...about });
@@ -113,6 +127,7 @@ export class Pods {
     const pod = { name, slug: `pod-${name}`, purpose, durable: Boolean(input.durable), status: 'active', seats: members, createdAt: new Date().toISOString(), closedAt: null };
 
     await this.#hermes(['kanban', 'boards', 'create', pod.slug, '--name', `Pod ${name}`, ...(purpose ? ['--description', purpose] : [])]);
+    this.board?.invalidate?.();
     for (const seat of members) {
       await this.#hermes(['profile', 'create', seat.id, '--no-alias', '--clone-from', seat.from]);
       await this.#hermes(['profile', 'describe', seat.id, '--text', `${seat.description || seat.from} (pod ${name})`.slice(0, 200)]);
@@ -139,6 +154,7 @@ export class Pods {
     const pod = await this.get(name);
     if (pod.status === 'closed') return pod;
     await this.#hermes(['kanban', 'boards', 'rm', pod.slug]);
+    this.board?.invalidate?.();
     await this.update((pods) => {
       const stored = pods.find((item) => item.name === pod.name);
       stored.status = 'closed';
