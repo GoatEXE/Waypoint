@@ -333,7 +333,6 @@ button, input, textarea { font-family: inherit; }
 .segmented button.on { background: var(--seg-on); color: var(--text); }
 .review-bar { position: sticky; bottom: 20px; display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 14px 18px; border: 1px solid var(--border-3); border-radius: 12px; background: var(--surface-3); box-shadow: 0 10px 30px var(--shadow); }
 
-.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .connector-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
 .connector-table-head { display: grid; grid-template-columns: minmax(170px, 1.4fr) minmax(72px, .55fr) minmax(112px, .75fr) 70px; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--row-line); background: var(--wash); color: var(--faint); font: 600 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 .connector-row { width: 100%; display: grid; grid-template-columns: minmax(170px, 1.4fr) minmax(72px, .55fr) minmax(112px, .75fr) 70px; gap: 8px; align-items: center; padding: 13px 14px; border: 0; border-bottom: 1px solid var(--row-line); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
