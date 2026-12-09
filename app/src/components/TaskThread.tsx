@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, isNotFoundError, recent, type BoardTaskDetail, type TaskActivity, type TaskRun, type WorkerActivityItem } from '../api';
 import { activityPollMs, groupUpdates, isUserAuthor, runActivityItems, threadEntries, type ThreadBlock } from '../taskThread';
 import { ConfirmPanel } from './ConfirmPanel';
-import { TaskRefText } from './TaskRefText';
+import { Markdown } from './Markdown';
 import { taskLabel } from '../taskQueueModel';
 import { useStore } from '../store';
 import { commentPlaceholder, confirmCopy, taskPrimary, type ConfirmKind } from '../taskActionsModel';
@@ -142,7 +142,7 @@ function RunEntry({ run, items }: { run: TaskRun; items: WorkerActivityItem[] | 
           <span style={{ color: 'var(--faint)', marginLeft: 'auto' }}>{formatDateTime(run.endedAt || run.startedAt)}</span>
         </div>
         {run.summary
-          ? <div className="thread-msg-body"><TaskRefText text={run.summary} /></div>
+          ? <Markdown className="thread-msg-body" text={run.summary} />
           : <div style={{ fontSize: 12.5, color: 'var(--faint)' }}>No summary.</div>}
       </div>
     </div>
@@ -189,7 +189,7 @@ function Comment({ author, at, body }: { author: string; at: string; body: strin
         <span className="mono" style={{ color: 'var(--text)' }}>{author}</span>
         <span style={{ color: 'var(--faint)' }}>{formatDateTime(at)}</span>
       </div>
-      <div className="thread-msg-body"><TaskRefText text={body} /></div>
+      <Markdown className="thread-msg-body" text={body} />
     </div>
   );
 }
@@ -223,7 +223,7 @@ export function TaskThread({ task, activity, actions, compact = false, children 
       {task.latestSummary && !task.runs?.length && (
         <div className="stack" style={{ gap: 6, padding: '12px 14px', border: '1px solid var(--border-3)', borderRadius: 10, background: 'var(--surface-2)' }}>
           <div style={{ fontSize: 11.5, color: 'var(--faint)' }}>Latest summary</div>
-          <div className="thread-msg-body"><TaskRefText text={task.latestSummary} /></div>
+          <Markdown className="thread-msg-body" text={task.latestSummary} />
         </div>
       )}
       {task.lastError && <div role="alert" style={{ fontSize: 12.5, color: 'var(--text)', padding: '10px 12px', border: '1px dashed var(--border-6)', borderRadius: 8 }}>{task.lastError}</div>}

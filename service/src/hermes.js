@@ -8,7 +8,8 @@ import { ONBOARDING_SKILL, ONBOARDING_SKILL_NAME } from './onboardingSkill.js';
 import { seedCeoUserProfile } from './user.js';
 import { activityDetail, applyStreamEvent, finalActivity, normalizeActivity, publicActivity, pushActivity, streamLineReader } from './activity.js';
 
-const CEO_SETTINGS = [['approvals.single_query_mode', 'approve'], ['kanban.review_dispatch', 'false']];
+export const CEO_CHAT_HINT = 'You are replying in the Waypoint app chat pane, a graphical chat surface. Markdown renders with GitHub flavor: use short paragraphs, bullet or numbered lists, **bold** for labels, `code` for names, paths, and commands, and tables when comparing several items. Never line up columns with spaces. Files: there is no attachment channel, so give an absolute path or URL in plain text.';
+const CEO_SETTINGS = [['approvals.single_query_mode', 'approve'], ['kanban.review_dispatch', 'false'], ['platform_hints.cli.replace', CEO_CHAT_HINT]];
 const ALLOWED_PROVIDERS = new Set(['openai-codex', 'anthropic', 'openai-api', 'openai']);
 const CATALOG_PROVIDERS = ['openai-codex', 'anthropic', 'openai-api'];
 const PROVIDER_ALIASES = { openai: 'openai-api' };
@@ -392,7 +393,8 @@ export class HermesRuntime {
     const current = await Promise.all(CEO_SETTINGS.map(([key]) => this.runHermes(['config', 'get', key], { timeoutMs: 30000 })));
     for (const [index, [key, value]] of CEO_SETTINGS.entries()) {
       const get = current[index];
-      if (get.code === 0 && String(get.stdout || '').trim().toLowerCase() === value) continue;
+      const got = String(get.stdout || '').trim();
+      if (get.code === 0 && (got === value || got.toLowerCase() === value)) continue;
       const set = await this.runHermes(['config', 'set', key, value], { timeoutMs: 30000 });
       if (set.code !== 0) throw lifecycleError('Hermes CEO settings could not be configured.', { setting: key });
       changed.push(key);

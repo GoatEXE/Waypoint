@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { HermesRuntime } from '../src/hermes.js';
+import { CEO_CHAT_HINT, HermesRuntime } from '../src/hermes.js';
 import { loadConfig } from '../src/config.js';
 
 function config() { return loadConfig({ HERMES_PYTHON: 'python', HERMES_LOGIN_TIMEOUT_SECONDS: '5', DATA_DIR: mkdtempSync(path.join(os.tmpdir(), 'waypoint-hermes-')) }, os.tmpdir()); }
@@ -83,7 +83,7 @@ test('stop asks the Waypoint home gateway to stop', async () => {
   assert.equal((await hermes.stop()).executed, false);
 });
 
-test('CEO home preparation sets unattended approvals and human-only review, preserving other config', async () => {
+test('CEO home preparation sets unattended approvals, human-only review, and the markdown chat hint, preserving other config', async () => {
   const calls = [];
   const settings = { 'approvals.single_query_mode': 'deny', 'kanban.review_dispatch': 'True', 'model.default': 'claude-opus-5-5' };
   const hermes = new HermesRuntime(config(), undefined, async (command, args, options = {}) => {
@@ -98,9 +98,9 @@ test('CEO home preparation sets unattended approvals and human-only review, pres
     return { code: 0, stdout: '', stderr: '' };
   });
   await hermes.syncRunning();
-  assert.deepEqual(settings, { 'approvals.single_query_mode': 'approve', 'kanban.review_dispatch': 'false', 'model.default': 'claude-opus-5-5' });
+  assert.deepEqual(settings, { 'approvals.single_query_mode': 'approve', 'kanban.review_dispatch': 'false', 'platform_hints.cli.replace': CEO_CHAT_HINT, 'model.default': 'claude-opus-5-5' });
   await hermes.syncRunning();
-  assert.equal(calls.filter((c) => c.args.includes('config') && c.args.includes('set')).length, 2, 'settings already in place are left alone');
+  assert.equal(calls.filter((c) => c.args.includes('config') && c.args.includes('set')).length, 3, 'settings already in place are left alone');
 });
 
 test('model settings and API-key save return sanitized flags and survive runtime object restart', async () => {
