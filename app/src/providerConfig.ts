@@ -26,3 +26,7 @@ export function providerReadiness(status: HermesStatus | null, provider: Provide
   if (auth?.native?.state === 'not_checked') return { label: 'Status not checked', on: false };
   return { label: 'Not connected', on: false };
 }
+
+export function connectedProviders(status: HermesStatus | null, keep?: string) {
+  return PROVIDERS.filter(p => p.id === keep || providerReadiness(status, p.id).on);
+}
