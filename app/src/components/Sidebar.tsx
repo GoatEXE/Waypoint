@@ -60,7 +60,9 @@ export function Sidebar() {
   const missions = state.missions.status === 'ready' ? state.missions.missions : [];
   const activeMissionId = routeMission(state.missions, route, state.projects, state.board)?.id ?? null;
   const { shown: shownMissions, hidden: hiddenMissions } = visibleMissions(missions, state.missionsExpanded, activeMissionId);
-  const unfiledProjects = state.projects.filter(p => !p.missionId || !state.missions.missions.some(m => m.id === p.missionId));
+  const unfiled = state.projects.filter(p => !p.missionId || !state.missions.missions.some(m => m.id === p.missionId));
+  const unfiledGeneral = unfiled.filter(p => p.general);
+  const unfiledProjects = unfiled.filter(p => !p.general);
   const isOpen = (key: string, fallback: boolean) => state.missionOpen[key] ?? fallback;
   const toggle = (key: string, fallback: boolean) => set(s => ({ missionOpen: { ...s.missionOpen, [key]: !(s.missionOpen[key] ?? fallback) } }));
   const projectRows = (projects: Project[]) => projects.map(p => (
@@ -163,6 +165,7 @@ export function Sidebar() {
               {state.missionsExpanded ? 'Show less' : `Show ${hiddenMissions} more`}
             </button>
           )}
+          {unfiledGeneral.length > 0 && <div className="sb-standalone">{projectRows(unfiledGeneral)}</div>}
           {unfiledProjects.length > 0 && (
             <div className="sb-mission-group">
               <div className="sb-mission">
