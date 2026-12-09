@@ -425,7 +425,7 @@ function PinnedTask({ id }: { id: string }) {
   );
 }
 
-export function RightPane() {
+export function RightPane({ closing = false }: { closing?: boolean }) {
   const { state, setPane, setCeoThread } = useStore();
   const vw = useViewport();
   const { tab, item } = state.pane;
@@ -440,7 +440,7 @@ export function RightPane() {
   if (item) tabs.push(['item', item]);
 
   return (
-    <aside className={'pane' + (vw < PANE_DOCK_MIN ? ' overlay' : '')}>
+    <aside className={'pane' + (vw < PANE_DOCK_MIN ? ' overlay' : '') + (closing ? ' closing' : '')} aria-hidden={closing || undefined}>
       <div className="pane-tabs">
         {tabs.map(([k, label]) => (
           <button key={k} className={'pane-tab' + (tab === k ? ' on' : '') + (k === 'item' ? ' mono' : '')} onClick={() => pick(k)}>{label}</button>
