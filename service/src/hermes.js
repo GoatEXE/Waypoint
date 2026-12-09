@@ -48,6 +48,7 @@ const GATEWAY_PID_SCRIPT = `import logging, sys
 logging.disable(logging.CRITICAL)
 from gateway.status import get_running_pid
 sys.stdout.write('\\n' + str(get_running_pid() or 0) + '\\n')`;
+const INSPECT_TTL_MS = 3000;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class HermesRuntime {
@@ -362,8 +363,7 @@ export class HermesRuntime {
 
 
   async prepareCeoHome() {
-    await this.seedCeoHome();
-    await this.ensureCeoSettings();
+    await Promise.all([this.seedCeoHome(), this.ensureCeoSettings()]);
     if (this.users) await seedCeoUserProfile(this, this.users, this.logger);
   }
 
@@ -389,8 +389,9 @@ export class HermesRuntime {
 
   async ensureCeoSettings() {
     const changed = [];
-    for (const [key, value] of CEO_SETTINGS) {
-      const get = await this.runHermes(['config', 'get', key], { timeoutMs: 30000 });
+    const current = await Promise.all(CEO_SETTINGS.map(([key]) => this.runHermes(['config', 'get', key], { timeoutMs: 30000 })));
+    for (const [index, [key, value]] of CEO_SETTINGS.entries()) {
+      const get = current[index];
       if (get.code === 0 && String(get.stdout || '').trim().toLowerCase() === value) continue;
       const set = await this.runHermes(['config', 'set', key, value], { timeoutMs: 30000 });
       if (set.code !== 0) throw lifecycleError('Hermes CEO settings could not be configured.', { setting: key });
@@ -611,7 +612,18 @@ export class HermesRuntime {
     return result;
   }
 
-  async inspect() {
+  inspect(options = {}) {
+    if (!options.fresh && this.inspected && Date.now() - this.inspected.at < INSPECT_TTL_MS) return Promise.resolve(this.inspected.result);
+    if (!options.fresh && this.inspecting) return this.inspecting;
+    const run = this.probeGateway().then((result) => {
+      this.inspected = { at: Date.now(), result };
+      return result;
+    }).finally(() => { if (this.inspecting === run) this.inspecting = null; });
+    this.inspecting = run;
+    return run;
+  }
+
+  async probeGateway() {
     const command = this.host.python(GATEWAY_PID_SCRIPT);
     const probe = await this.runner(command.command, command.args, { ...command.options, timeoutMs: 300000 });
     if (probe.code !== 0) {
@@ -626,14 +638,14 @@ export class HermesRuntime {
   async start() {
     await fs.mkdir(this.host.home, { recursive: true });
     this.host.installShims();
-    const inspected = await this.inspect();
+    const inspected = await this.inspect({ fresh: true });
     if (inspected.state.running) { await this.prepareCeoHome(); return { action: 'start', executed: false, status: inspected.state }; }
     await this.seedCeoHome();
     const child = this.spawnHermes(this.host.hermesDetached(['gateway', 'run', '--replace', '--quiet']));
     child.on?.('error', (error) => this.logger?.warn?.('hermes_gateway_spawn_failed', { message: safeMessage(error.message) }));
     child.unref?.();
     for (let attempt = 0; attempt < GATEWAY_READY_ATTEMPTS; attempt += 1) {
-      const state = (await this.inspect()).state;
+      const state = (await this.inspect({ fresh: true })).state;
       if (state.running) { await this.prepareCeoHome(); return { action: 'start', executed: true, status: state }; }
       await delay(GATEWAY_READY_DELAY_MS);
     }
@@ -641,10 +653,10 @@ export class HermesRuntime {
   }
 
   async stop() {
-    const inspected = await this.inspect();
+    const inspected = await this.inspect({ fresh: true });
     if (!inspected.state.running) return { action: 'stop', executed: false, status: inspected.state };
     await this.runHermes(['gateway', 'stop'], { timeoutMs: 60000 });
-    if ((await this.inspect()).state.running) killTree({ pid: inspected.state.pid, kill: (signal) => process.kill(inspected.state.pid, signal) });
+    if ((await this.inspect({ fresh: true })).state.running) killTree({ pid: inspected.state.pid, kill: (signal) => process.kill(inspected.state.pid, signal) });
     return { action: 'stop', executed: true, status: { state: 'exited', running: false } };
   }
 }

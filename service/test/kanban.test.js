@@ -242,3 +242,37 @@ test('a follow-up task inherits the project of the task it waits on', async () =
   const picked = calls.find((c) => c[0] === 'create');
   assert.equal(picked[picked.indexOf('--project') + 1], 'wp-general', 'an explicit project wins');
 });
+
+test('concurrent board reads share one Hermes read, and writes drop the cached list', async () => {
+  const { kanban, calls } = await board({ t_aaaaaaaa: 'running' });
+  const [first, second] = await Promise.all([kanban.list(), kanban.list()]);
+  assert.equal(first, second);
+  assert.deepEqual(calls, [['boards', 'list'], ['list']]);
+  await kanban.list();
+  assert.equal(calls.length, 2, 'a read right after reuses the cached list');
+  await kanban.act('t_aaaaaaaa', { action: 'unblock' });
+  calls.length = 0;
+  await kanban.list();
+  assert.deepEqual(calls, [['boards', 'list'], ['list']], 'a write makes the next read go to Hermes');
+});
+
+test('every board is read at the same time', async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'waypoint-kanban-'));
+  const ids = { default: 't_aaaaaaaa', 'pod-a': 't_bbbbbbbb', 'pod-b': 't_cccccccc' };
+  let active = 0;
+  let peak = 0;
+  const runner = async (_command, args) => {
+    const kanban = args.slice(args.indexOf('kanban') + 1).filter((arg) => arg !== '--json');
+    if (kanban[0] === 'boards') return { code: 0, stdout: JSON.stringify(Object.keys(ids).map((slug) => ({ slug }))) };
+    active += 1;
+    peak = Math.max(peak, active);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    active -= 1;
+    const slug = kanban[0] === '--board' ? kanban[1] : 'default';
+    return { code: 0, stdout: JSON.stringify([{ id: ids[slug], title: slug, status: 'todo' }]) };
+  };
+  const kanban = new KanbanBoard({ config: { dataDir }, hermes: fakeHermes({ runner }), organization: { get: async () => ({ key: 'SUN' }) } });
+  const { tasks } = await kanban.list();
+  assert.equal(peak, 3);
+  assert.deepEqual(tasks.map((task) => [task.board, task.ref]), [['pod-b', 'SUN-3'], ['pod-a', 'SUN-2'], ['default', 'SUN-1']], 'refs still follow board order');
+});

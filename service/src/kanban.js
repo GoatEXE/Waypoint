@@ -88,6 +88,9 @@ export function boardSlug(value) {
   return result;
 }
 
+const READ_VERBS = new Set(['list', 'show', 'runs', 'log']);
+const LIST_TTL_MS = 2000;
+const BOARDS_TTL_MS = 30000;
 const WORKER_LOG_TAIL = 128 * 1024;
 const ACTIVITY_MAX = 60;
 const TOOL_LINE_RE = /^\s*┊\s*(\S+)\s+(\S+)(?:\s+(.*?))?\s+(\d+(?:\.\d+)?s)\s*$/u;
@@ -155,11 +158,34 @@ export class KanbanBoard {
     this.organization = organization;
     this.refsPath = path.join(config.dataDir, 'kanban-refs.json');
     this.refsQueue = Promise.resolve();
+    this.invalidate();
+  }
+
+  invalidate() {
+    this.listCache = new Map();
+    this.boardsCache = new Map();
+  }
+
+  cached(cache, key, ttlMs, load) {
+    const hit = cache.get(key);
+    if (hit && (!hit.at || Date.now() - hit.at < ttlMs)) return hit.promise;
+    const entry = { at: 0, promise: null };
+    entry.promise = load().then((value) => {
+      if (cache.get(key) === entry) entry.at = Date.now();
+      return value;
+    }, (error) => {
+      if (cache.get(key) === entry) cache.delete(key);
+      throw error;
+    });
+    cache.set(key, entry);
+    return entry.promise;
   }
 
   async run(args, { json = true, board = DEFAULT_BOARD, raw = false } = {}) {
     const scoped = board && board !== DEFAULT_BOARD ? ['--board', board, ...args] : args;
-    const result = await this.hermes.runHermes(['kanban', ...scoped, ...(json ? ['--json'] : [])], { timeoutMs: 60000, outputLimitBytes: 4 * 1024 * 1024 });
+    const write = !READ_VERBS.has(args[0]) && !(args[0] === 'boards' && args[1] === 'list');
+    if (write) this.invalidate();
+    const result = await this.hermes.runHermes(['kanban', ...scoped, ...(json ? ['--json'] : [])], { timeoutMs: 60000, outputLimitBytes: 4 * 1024 * 1024 }).finally(() => { if (write) this.invalidate(); });
     if (result.code !== 0) {
       const detail = String(result.stderr || result.stdout || '').trim().split('\n').pop().slice(0, 200);
       if (/not found|no such task|unknown task/i.test(detail)) throw notFound('task not found');
@@ -224,9 +250,11 @@ export class KanbanBoard {
     return (await this.locate(ref)).id;
   }
 
-  async boards() {
-    const boards = await this.run(['boards', 'list']);
-    return boards.filter((board) => !board.archived).map((board) => board.slug || DEFAULT_BOARD);
+  boards() {
+    return this.cached(this.boardsCache, 'all', BOARDS_TTL_MS, async () => {
+      const boards = await this.run(['boards', 'list']);
+      return boards.filter((board) => !board.archived).map((board) => board.slug || DEFAULT_BOARD);
+    });
   }
 
   async projectMap() {
@@ -254,13 +282,19 @@ export class KanbanBoard {
   }
 
   async list({ board } = {}) {
-    const slugs = board ? [boardSlug(board)] : await this.boards();
-    const projects = await this.projectMap();
-    const prefix = await this.prefix();
+    const key = board ? boardSlug(board) : '';
+    return this.cached(this.listCache, key, LIST_TTL_MS, () => this.readList(key));
+  }
+
+  async readList(board) {
+    const [slugs, projects, prefix] = await Promise.all([board ? [board] : this.boards(), this.projectMap(), this.prefix()]);
+    const fetched = await Promise.all(slugs.map(async (slug) => {
+      const rows = await this.run(['list'], { board: slug });
+      return (await this.bounceUnlinkedReviews(rows, slug)) ? this.run(['list'], { board: slug }) : rows;
+    }));
     const tasks = [];
-    for (const slug of slugs) {
-      let rows = await this.run(['list'], { board: slug });
-      if (await this.bounceUnlinkedReviews(rows, slug)) rows = await this.run(['list'], { board: slug });
+    for (const [index, slug] of slugs.entries()) {
+      const rows = fetched[index];
       const numbers = await this.numberAll(rows.map((task) => task.id).sort(), slug);
       tasks.push(...rows.map((task) => this.summary(task, numbers, prefix, slug, projects)));
     }
@@ -376,7 +410,8 @@ export class KanbanBoard {
 
   async moveToProject(id, board, projectId) {
     const entry = await this.hermesProject(projectId);
-    const result = await this.hermes.execPython(MOVE_TASK_SCRIPT, JSON.stringify({ task: id, board, project: entry.hermesId }));
+    this.invalidate();
+    const result = await this.hermes.execPython(MOVE_TASK_SCRIPT, JSON.stringify({ task: id, board, project: entry.hermesId })).finally(() => this.invalidate());
     const out = JSON.parse(String(result.stdout || '').trim().split('\n').pop() || '{}');
     if (out.error === 'task_missing') throw notFound('task not found');
     if (out.error === 'project_missing') throw lifecycleError('Hermes does not know this project yet. Try again in a minute.');

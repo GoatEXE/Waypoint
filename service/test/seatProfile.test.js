@@ -40,3 +40,21 @@ test('seat skill keeps follow-ups to a seat whose role fits', () => {
   assert.match(SEAT_SKILL, /Never assign work outside a seat's role\./);
   assert.match(SEAT_SKILL, /If no seat fits, do not create the follow-up or hand in yet: use kanban_block with a question/);
 });
+
+test('seat lists share one Hermes read until a seat changes', async () => {
+  let reads = 0;
+  const hermes = fakeHermes({
+    runner: async () => ({ code: 0, stdout: '', stderr: '' }),
+    execPython: async (script, input) => {
+      const p = JSON.parse(input);
+      if (p.files) return { stdout: JSON.stringify({ ok: true, soul: '', memory: '', user: '', model: {} }) };
+      reads += 1;
+      return { stdout: JSON.stringify({ seats: [{ id: 'dev', description: 'Builds things', autoLoad: ['waypoint-seat'] }] }) };
+    },
+  });
+  const orgSeats = new OrgSeats({ config: {}, hermes });
+  await Promise.all([orgSeats.list(), orgSeats.list(), orgSeats.list()]);
+  assert.equal(reads, 1);
+  await orgSeats.updateProfile('dev', { description: 'Ships code' });
+  assert.equal(reads, 2, 'an edit reads the seats again');
+});

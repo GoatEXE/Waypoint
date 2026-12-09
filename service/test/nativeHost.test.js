@@ -97,3 +97,26 @@ test('native status reports the gateway and a missing Hermes install', async () 
   assert.equal(runtimeFailure({ code: 127, stderr: 'spawn hermes ENOENT' }).code, 'hermes_unavailable');
   assert.equal(runtimeFailure({ code: 1, stderr: 'some ENOENT path' }), null);
 });
+
+test('gateway checks share one probe and stay briefly cached, while start and stop always look again', async () => {
+  const config = await nativeConfig();
+  let probes = 0;
+  let pid = 4242;
+  const hermes = new HermesRuntime(config, undefined, async (command, args) => {
+    if (args.some((arg) => String(arg).includes('get_running_pid'))) {
+      probes += 1;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return { code: 0, stdout: `\n${pid}\n`, stderr: '' };
+    }
+    if (args.includes('stop')) pid = 0;
+    return { code: 0, stdout: '', stderr: '' };
+  });
+  await Promise.all([hermes.inspect({ allowMissing: true }), hermes.inspect({ allowMissing: true }), hermes.inspect({ allowMissing: true })]);
+  assert.equal(probes, 1);
+  assert.equal((await hermes.inspect({ allowMissing: true })).state.running, true);
+  assert.equal(probes, 1, 'a recent probe is reused');
+  assert.equal((await hermes.stop()).executed, true);
+  assert.equal(probes, 3, 'stop checks before and after');
+  assert.equal((await hermes.inspect({ allowMissing: true })).state.running, false, 'stop refreshes the cached state');
+  assert.equal(probes, 3);
+});
