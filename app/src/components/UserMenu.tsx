@@ -9,7 +9,6 @@ export function UserMenu() {
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const org = state.org.organization;
   const name = userNameOf(state.user.user);
   const light = state.theme === 'light';
 
@@ -42,9 +41,8 @@ export function UserMenu() {
         </div>
       )}
       <button className={'user-chip' + (open ? ' on' : '')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)} title={name}>
-        {org?.logo ? <img className="user-chip-logo" src={org.logo} alt="" /> : <span className="user-chip-logo">{(org?.name || 'W').slice(0, 1).toUpperCase()}</span>}
+        <span className="user-chip-logo" aria-hidden="true"><span className="user-chip-diamond" /></span>
         <span className="user-chip-name ellipsis">{name}</span>
-        <span className="user-chip-caret" aria-hidden="true">⌃</span>
       </button>
     </div>
   );
