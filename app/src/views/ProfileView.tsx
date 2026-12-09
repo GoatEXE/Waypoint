@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, type UsageReport, type UserMemory } from '../api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, recent, type UsageReport, type UserMemory } from '../api';
 import { useStore } from '../store';
 import { errorText } from '../runtimeHealth';
 import { USER_ABOUT_MAX, USER_NAME_MAX, initialsOf, userNameOf, userNameOk } from '../userModel';
@@ -92,7 +92,7 @@ function UsageChart({ bars, metric }: { bars: UsageBar[]; metric: UsageMetric })
 }
 
 function ActivitySection() {
-  const [report, setReport] = useState<UsageReport | null>(null);
+  const [report, setReport] = useState<UsageReport | null>(() => recent(() => api.userUsage(new Date().getTimezoneOffset())) ?? null);
   const [error, setError] = useState('');
   const [metric, setMetric] = useState<UsageMetric>('tokens');
   const [range, setRange] = useState<UsageRange>(30);
@@ -160,13 +160,15 @@ function ActivitySection() {
 function MemorySection() {
   const { state, flash } = useStore();
   const ceo = ceoNameOf(state.org.organization);
-  const [memory, setMemory] = useState<UserMemory | null>(null);
-  const [draft, setDraft] = useState<string[]>([]);
+  const [memory, setMemory] = useState<UserMemory | null>(() => recent(api.userMemory) ?? null);
+  const [draft, setDraft] = useState<string[]>(() => memory?.entries ?? []);
+  const memoryRef = useRef(memory);
+  memoryRef.current = memory;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const load = useCallback(() => {
     setError('');
-    api.userMemory().then(m => { setMemory(m); setDraft(m.entries); }).catch(e => setError(errorText(e)));
+    api.userMemory().then(m => { const prev = memoryRef.current; setDraft(d => !prev || d === prev.entries ? m.entries : d); setMemory(m); }).catch(e => setError(errorText(e)));
   }, []);
   useEffect(load, [load]);
 

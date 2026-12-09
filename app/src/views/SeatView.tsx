@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type OrgSeat } from '../api';
+import { api, recent, type OrgSeat } from '../api';
 import { SeatIcon } from '../components/SeatIcon';
 import { HermesPortalLink } from '../components/HermesPortalLink';
 import { SeatProfileEditor } from '../components/SeatProfileEditor';
@@ -8,7 +8,7 @@ import { useStore } from '../store';
 
 export function SeatView({ id }: { id: string }) {
   const { state, loadBoard } = useStore();
-  const [seats, setSeats] = useState<OrgSeat[] | null>(null);
+  const [seats, setSeats] = useState<OrgSeat[] | null>(() => recent(api.orgSeats)?.seats ?? null);
   const seat = seats?.find(s => s.id === id);
   const work = seatWork(id, state.board);
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type HermesStatus, type OrgSeat } from '../api';
+import { api, recent, type HermesStatus, type OrgSeat } from '../api';
 import { OnDot, WorkspaceHead } from '../components/ui';
 import { useStore } from '../store';
 import { ceoNameOf } from '../orgModel';
@@ -27,8 +27,8 @@ function SeatCard({ seat }: { seat: OrgSeat }) {
 
 export function OrgChartView() {
   const { state, setCeoThread, setPane, openModal } = useStore();
-  const [seats, setSeats] = useState<OrgSeat[] | null>(null);
-  const [ceo, setCeo] = useState<HermesStatus | null>(null);
+  const [seats, setSeats] = useState<OrgSeat[] | null>(() => recent(api.orgSeats)?.seats ?? null);
+  const [ceo, setCeo] = useState<HermesStatus | null>(() => recent(api.hermesStatus) ?? null);
   const [error, setError] = useState('');
 
   useEffect(() => {

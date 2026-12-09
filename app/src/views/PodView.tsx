@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, isNotFoundError, type BoardTask, type Pod, type PodEntry } from '../api';
+import { api, isNotFoundError, recent, type BoardTask, type Pod, type PodEntry } from '../api';
 import { TaskRefText } from '../components/TaskRefText';
 import { PodLearning } from '../components/PodLearning';
 import { useSplitCols } from '../components/layout';
@@ -36,8 +36,8 @@ export function PodView({ name }: { name: string }) {
   const nav = useNavigate();
   const splitCols = useSplitCols();
   const { state, flash, loadPods, loadBoard } = useStore();
-  const [pod, setPod] = useState<(Pod & { tasks: BoardTask[] }) | null>(null);
-  const [entries, setEntries] = useState<PodEntry[] | null>(null);
+  const [pod, setPod] = useState<(Pod & { tasks: BoardTask[] }) | null>(() => recent(() => api.pod(name)) ?? null);
+  const [entries, setEntries] = useState<PodEntry[] | null>(() => recent(() => api.podConversation(name))?.entries ?? null);
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, pendingLearning, type BoardTask, type BoardTaskDetail } from '../api';
+import { api, pendingLearning, recent, type BoardTask, type BoardTaskDetail } from '../api';
 import { ConfirmPanel } from '../components/ConfirmPanel';
 import { TaskRefText } from '../components/TaskRefText';
 import { PullRequestPreview } from '../components/PullRequestPreview';
@@ -91,7 +91,7 @@ export function MessageInboxView() {
   const nav = useNavigate();
   const tasks = needsYou(state.board);
   const learning = state.pods.filter(pod => pendingLearning(pod) > 0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !recent(api.tasks));
   const [error, setError] = useState('');
   const refresh = useCallback(async () => {
     void loadPods();

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type HermesSkill, type HermesSkillInventory } from '../api';
+import { api, recent, type HermesSkill, type HermesSkillInventory } from '../api';
 import { WorkspaceHead } from '../components/ui';
 import {
   filterSkills,
@@ -26,13 +26,13 @@ const FILTERS: { id: SkillAvailabilityFilter; label: string }[] = [
 ];
 
 export function SkillsView() {
-  const [inventory, setInventory] = useState<HermesSkillInventory | null>(null);
+  const [inventory, setInventory] = useState<HermesSkillInventory | null>(() => recent(api.hermesSkills) ?? null);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<SkillAvailabilityFilter>('all');
-  const [selectedName, setSelectedName] = useState('');
+  const [selectedName, setSelectedName] = useState(() => inventory?.skills[0]?.name ?? '');
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const request = useRef(0);
 
