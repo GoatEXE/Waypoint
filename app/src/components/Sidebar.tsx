@@ -7,6 +7,7 @@ import { NavIcon, type NavIconName } from './NavIcon';
 import { api, pendingLearning, type OrgSeat } from '../api';
 import { needsYou } from '../taskQueueModel';
 import { SeatMark } from './ProviderMark';
+import { SeatIcon } from './SeatIcon';
 import { DRY_RUN_REASON } from '../dryRun';
 import { runtimeHealth } from '../runtimeHealth';
 import { seatWork } from '../seatModel';
@@ -198,9 +199,12 @@ export function Sidebar() {
           {!seats.length && <div className="sb-item" style={{ color: 'var(--faint)', cursor: 'default' }}>No seats</div>}
           {seats.map(seat => (
             <div key={seat.id} className={'sb-item' + (route.v === 'seat' && route.id === seat.id ? ' active' : '')} title={seat.description} onClick={() => nav('/seats/' + encodeURIComponent(seat.id))}>
-              <SeatMark provider={seat.provider} />
+              <div className="sb-icon"><SeatIcon id={seat.id} description={seat.description} size={14} /></div>
               <span className="sb-name">{seat.id}</span>
-              {seatWork(seat.id, state.board).state === 'running' && <span className="thread-row-busy" title="Working" style={{ marginLeft: 'auto' }} />}
+              <span className="sb-seat-end">
+                {seatWork(seat.id, state.board).state === 'running' && <span className="thread-row-busy" title="Working" />}
+                <SeatMark provider={seat.provider} />
+              </span>
             </div>
           ))}
         </div>

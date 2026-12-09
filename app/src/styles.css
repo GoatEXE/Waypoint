@@ -153,6 +153,7 @@ button, input, textarea { font-family: inherit; }
 .sb-count { margin-left: auto; min-width: 20px; text-align: center; padding: 1px 6px; border-radius: 10px; background: color-mix(in oklch, var(--acc) 16%, transparent); color: var(--acc-text); font: 500 11px/1.5 var(--mono); }
 .sb-meta { margin-left: auto; font: 400 11px var(--mono); color: var(--fainter); }
 .sb-name { font-family: var(--mono); font-size: 12px; }
+.sb-seat-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .sb-mission { display: flex; align-items: center; border-radius: 6px; }
 .sb-mission:hover, .sb-mission.active { background: var(--hover); }
 .sb-mission.draggable { cursor: grab; }
