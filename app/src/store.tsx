@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, type AppConfig, type HermesStatus, type BoardTask, type Pod, type Mission, type MissionInput, type OrganizationInput, type OrganizationState, type Project, type UserInput, type UserState } from './api';
 import { createdBoardTask, ceoLiveUpdated, ceoLoadFailed, ceoLoadStarted, ceoLoadSucceeded, ceoSendFailed, ceoSendStarted, ceoSendSucceeded, cleanCeoMessage, emptyCeoState, type CeoState } from './ceoConversation';
@@ -83,7 +84,12 @@ function useAppStore() {
     set,
     setPane: (p: Partial<AppState['pane']>) => set(s => ({ pane: { ...s.pane, ...p } })),
     resolve: (id: string, v: 'yes' | 'no') => set(s => ({ resolved: { ...s.resolved, [id]: v } })),
-    setTheme: (theme: Theme) => { applyTheme(theme); set({ theme }); },
+    setTheme: (theme: Theme) => {
+      const apply = () => { applyTheme(theme); set({ theme }); };
+      const doc = document as Document & { startViewTransition?: (update: () => void) => unknown };
+      if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(() => flushSync(apply));
+      else apply();
+    },
     openModal: (m: ModalKind) => set({ modal: m }),
     closeModal: () => set({ modal: null, projectMission: null }),
     addProject: (missionId: string) => set({ modal: 'project', projectMission: missionId }),

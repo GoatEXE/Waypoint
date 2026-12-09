@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { parseRoute } from './routes';
 import { useStore } from './store';
@@ -7,6 +7,7 @@ import { Header } from './components/Header';
 import { DryRunBanner } from './components/DryRunBanner';
 import { RuntimeBanner } from './components/RuntimeBanner';
 import { RightPane } from './components/RightPane';
+import { PANE_EXIT_MS } from './components/layout';
 import { Modal } from './components/Modal';
 import { MissionView } from './views/MissionView';
 import { ProjectView } from './views/ProjectView';
@@ -61,6 +62,7 @@ export function App() {
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => { mainRef.current?.scrollTo(0, 0); }, [pathname]);
+  const paneShown = usePresence(state.pane.open, PANE_EXIT_MS);
 
   if (!state.org.loaded || !state.user.loaded) return null;
   if (!state.org.configured && !state.org.error) return <OrgSetupView />;
@@ -78,11 +80,21 @@ export function App() {
           <div key={pathname} className="route-enter"><View /></div>
         </main>
       </div>
-      {state.pane.open && <RightPane />}
+      {paneShown && <RightPane closing={!state.pane.open} />}
       {state.modal === 'project' ? <ProjectDialog /> : state.modal === 'pod' ? <PodDialog /> : state.modal && <Modal kind={state.modal} />}
       {state.toast && (
         <div className="toast" role="status"><div style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--acc)' }} />{state.toast}</div>
       )}
     </div>
   );
+}
+
+function usePresence(open: boolean, exitMs: number) {
+  const [shown, setShown] = useState(open);
+  useEffect(() => {
+    if (open) { setShown(true); return; }
+    const timer = window.setTimeout(() => setShown(false), exitMs);
+    return () => window.clearTimeout(timer);
+  }, [open, exitMs]);
+  return open || shown;
 }
