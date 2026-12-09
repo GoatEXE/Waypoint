@@ -587,7 +587,13 @@ test('CEO skill seed describes native seats, the board, and the bridge tools', a
   const skill = JSON.parse(literal);
   assert.match(skill, /^---\nname: waypoint-ceo-bridge\ndescription: .*seats, the task board, missions, and projects\.\n---\n/);
   assert.match(skill, /Seats are Hermes profiles in your own install/);
-  assert.match(skill, /Delegate work as kanban tasks assigned to the best seat/);
+  assert.match(skill, /Delegate work as kanban tasks assigned to the seat whose role fits it/);
+  assert.match(skill, /Give a seat only work that fits its role\. When no seat fits the work, ask the user to hire one/);
+  assert.match(skill, /Single-seat work goes on the main board, with no pod\./);
+  assert.match(skill, /Work that needs different seats at the same time can also run on the main board/);
+  assert.match(skill, /When several pieces of work need the same seat at the same time, create one pod per piece/);
+  assert.match(skill, /You do not need the user's approval to create or close a pod\./);
+  assert.doesNotMatch(skill, /Ask the user before creating a pod/);
   assert.match(skill, /queue the next step as a child task that starts once the user approves/);
   assert.ok(skill.includes('create_pod { name, purpose, seats: [seat ids], durable? }'));
   assert.match(skill, /list_tasks \{\} maps refs to board ids/);
@@ -642,6 +648,8 @@ test('CEO home seed installs the onboarding skill and lists it as a Waypoint ski
   assert.match(payload.onboardingSkill, /^---\nname: waypoint-onboarding\n/);
   assert.match(payload.onboardingSkill, /Never create, start, or run anything without the user's explicit approval/);
   assert.match(payload.onboardingSkill, /Ask exactly one question per message and put it at the end/);
+  assert.match(payload.onboardingSkill, /a single task goes to one seat on the main board; when several pieces of work need the same seat at once, you start a pod for each piece/);
+  assert.match(payload.onboardingSkill, /you ask to hire when none fits/);
   const script = String(calls[0].args.at(-1));
   assert.ok(script.includes("os.path.join(home,'skills','waypoint-onboarding')"));
 });

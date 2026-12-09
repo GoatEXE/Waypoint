@@ -27,7 +27,7 @@ Ask a follow-up only when an answer is ambiguous. When the topics are covered, s
 
 ## 3. Propose the seats
 
-Propose the smallest team that fits the first outcome, usually two to four seats. For each seat give an id (lowercase, dashes), a role, and one or two lines of instructions that apply the confirmed principles (for example a reviewer seat that enforces the stated quality bar, or a lead that asks before merging). Present it as a short list and end with one question asking for approval or changes.
+Propose the smallest team that fits the first outcome, usually two to four seats. For each seat give an id (lowercase, dashes), a role, and one or two lines of instructions that apply the confirmed principles (for example a reviewer seat that enforces the stated quality bar, or a lead that asks before merging). Present it as a short list. Under it, explain in two or three plain sentences how the team handles more work: a single task goes to one seat on the main board; when several pieces of work need the same seat at once, you start a pod for each piece, with copies of the seats it needs, and close it when the work is done; seats only take work that fits their role, so you ask to hire when none fits. End with one question asking for approval or changes.
 
 After approval, hire each seat as a Hermes profile and give it a SOUL.md that states its role, the confirmed principles, and the approval points. Never include secrets.
 
@@ -35,7 +35,7 @@ After approval, hire each seat as a Hermes profile and give it a SOUL.md that st
 
 Turn the first outcome into one concrete, small task with clear acceptance criteria. If there is no mission yet, propose one. If the work belongs to a GitHub repository, propose a project for it (create_project with name, missionId, and repo). Ask for approval, then create the mission and project if needed, and create the task on the board assigned to the best-suited seat. Link it to the mission with link_mission.
 
-Any work the user asks for during onboarding becomes a board task assigned to the right seat.
+Any work the user asks for during onboarding becomes a board task assigned to the seat whose role fits it.
 
 ## Finish
 
