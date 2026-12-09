@@ -3,8 +3,8 @@ import { badRequest, conflict, lifecycleError } from './errors.js';
 
 const DASHBOARD_PORT = 9119;
 const SEAT_ID_RE = /^[a-z][a-z0-9-]{1,30}$/;
-const READY_ATTEMPTS = 60;
-const READY_DELAY_MS = 500;
+const READY_TIMEOUT_MS = 30000;
+const READY_DELAY_MS = 150;
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -31,6 +31,14 @@ export class HermesPortal {
   open(target) { return this.#serialize(() => this.#open(target)); }
   close(reason = 'closed') { return this.#serialize(() => this.#close(reason)); }
 
+  warm(target = 'ceo') {
+    if (this.config.dryRun) return Promise.resolve(null);
+    return this.open(target).catch((error) => {
+      this.logger?.warn?.('hermes_portal_warm_failed', { target, message: error.message });
+      return null;
+    });
+  }
+
   async #open(input) {
     const target = await this.resolveTarget(input);
     if (this.config.dryRun) throw conflict('Waypoint is in dry-run mode; Hermes dashboards cannot be started.');
@@ -38,8 +46,9 @@ export class HermesPortal {
       this.#touch();
       return this.status();
     }
+    const switched = Boolean(this.active);
     await this.#close('switched');
-    await this.#stopDashboard();
+    if (!switched && await this.#listening()) await this.#stopDashboard();
     await this.#startDashboard(target);
     await this.#waitReady(target);
     await this.#listen();
@@ -92,12 +101,23 @@ export class HermesPortal {
     child.unref?.();
   }
 
+  #listening() {
+    return new Promise((resolve) => {
+      const socket = net.connect(this.dashboardPort, '127.0.0.1');
+      const done = (value) => { socket.destroy(); resolve(value); };
+      socket.setTimeout(1000, () => done(false));
+      socket.once('connect', () => done(true));
+      socket.once('error', () => done(false));
+    });
+  }
+
   #ready() {
     return fetch(`http://127.0.0.1:${this.dashboardPort}/`, { signal: AbortSignal.timeout(2000) }).then((response) => response.status === 200, () => false);
   }
 
   async #waitReady(target) {
-    for (let attempt = 0; attempt < READY_ATTEMPTS; attempt += 1) {
+    const deadline = Date.now() + READY_TIMEOUT_MS;
+    while (Date.now() < deadline) {
       if (await this.#ready()) return;
       await delay(this.readyDelayMs);
     }

@@ -3,6 +3,7 @@ import { api } from '../api';
 import { useStore } from '../store';
 import { DRY_RUN_REASON } from '../dryRun';
 import { errorText } from '../runtimeHealth';
+import { showPortalLoading } from '../portalWindow';
 
 export function HermesPortalLink({ target, label = 'Hermes UI' }: { target: string; label?: string }) {
   const { state } = useStore();
@@ -12,6 +13,7 @@ export function HermesPortalLink({ target, label = 'Hermes UI' }: { target: stri
   const open = async (event: MouseEvent) => {
     event.stopPropagation();
     const win = window.open('about:blank', '_blank');
+    showPortalLoading(win);
     if (win) win.opener = null;
     setBusy(true);
     setError('');

@@ -109,3 +109,57 @@ test('an idle portal closes itself and stops the dashboard', async () => {
   assert.ok(calls.some((args) => args.at(-1) === '--stop'));
   await close();
 });
+
+test('a first open skips the stop when no dashboard is listening, and a switch stops only once', async () => {
+  const port = await freePort();
+  const calls = [];
+  const servers = [];
+  const hermes = fakeHermes({
+    inspect: async () => ({ exists: true, state: { running: true } }),
+    runner: async (command, args) => {
+      calls.push(args.join(' '));
+      if (args.includes('--stop')) {
+        await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => {
+          server.close(resolve);
+          for (const socket of server.open) socket.destroy();
+        })));
+      }
+      return { code: 0, stdout: '', stderr: '' };
+    },
+    spawner: () => {
+      const server = net.createServer((socket) => {
+        server.open.add(socket);
+        socket.on('close', () => server.open.delete(socket));
+        socket.on('error', () => undefined);
+        socket.once('data', () => socket.end('HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'));
+      });
+      server.open = new Set();
+      server.listen(port, '127.0.0.1');
+      servers.push(server);
+      return Object.assign(new EventEmitter(), { unref() {} });
+    },
+  });
+  const portal = new HermesPortal({ config: { dryRun: false, hermes: { portalPort: await freePort(), portalIdleMs: 60000 } }, hermes, readyDelayMs: 1, dashboardPort: port });
+  try {
+    await portal.open('ceo');
+    assert.deepEqual(calls, [], 'nothing to stop on the first open');
+    await portal.open('builder');
+    assert.deepEqual(calls, ['dashboard --stop']);
+  } finally { await portal.close(); }
+});
+
+test('warming opens the CEO dashboard ahead of time and never throws', async () => {
+  const { portal, spawned, close } = await fixture();
+  try {
+    assert.equal((await portal.warm()).target, 'ceo');
+    assert.equal((await portal.open('ceo')).target, 'ceo');
+    assert.equal(spawned.length, 1, 'the click reuses the warm dashboard');
+  } finally { await close(); }
+  const stopped = await fixture({ ceoRunning: false });
+  assert.equal(await stopped.portal.warm(), null);
+  await stopped.close();
+  const dry = await fixture({ dryRun: true });
+  assert.equal(await dry.portal.warm(), null);
+  assert.equal(dry.spawned.length, 0);
+  await dry.close();
+});
