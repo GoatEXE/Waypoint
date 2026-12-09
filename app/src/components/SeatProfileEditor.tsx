@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type HermesModelCatalog, type SeatProfile } from '../api';
-import { PROVIDERS } from '../providerConfig';
+import { PROVIDERS, connectedProviders } from '../providerConfig';
 import { errorText } from '../runtimeHealth';
 import { useStore } from '../store';
 
@@ -26,7 +26,7 @@ function TextSection({ label, hint, value, rows, disabled, onChange }: { label: 
 }
 
 export function SeatProfileEditor({ id }: { id: string }) {
-  const { flash } = useStore();
+  const { state, flash } = useStore();
   const [saved, setSaved] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [catalog, setCatalog] = useState<HermesModelCatalog | null>(null);
@@ -46,6 +46,7 @@ export function SeatProfileEditor({ id }: { id: string }) {
   const dirty = Object.keys(patch).length > 0;
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(d => d && { ...d, [key]: value });
   const models = catalog?.providers.find(p => p.id === draft.model.provider)?.models.map(m => m.id) || [];
+  const providers = connectedProviders(state.runtime.status, saved.model.provider);
   const modelOptions = draft.model.default && !models.includes(draft.model.default) ? [draft.model.default, ...models] : models;
   const save = async () => {
     setBusy(true); setError('');
@@ -68,8 +69,9 @@ export function SeatProfileEditor({ id }: { id: string }) {
             set('model', { provider, default: fallback });
           }}>
             {!PROVIDERS.some(p => p.id === draft.model.provider) && <option value={draft.model.provider}>{draft.model.provider || 'Not set'}</option>}
-            {PROVIDERS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {providers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
+          {!providers.some(p => p.id !== saved.model.provider) && <span className="field-hint">Connect another provider in Connectors to switch.</span>}
         </label>
         <label className="field"><span className="field-label">Model</span>
           <select className="input mono" value={draft.model.default} disabled={busy || !modelOptions.length} onChange={e => set('model', { ...draft.model, default: e.target.value })}>
