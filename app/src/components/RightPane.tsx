@@ -6,6 +6,7 @@ import { api, recent, type CeoThread } from '../api';
 import { needsYou, taskLabel } from '../taskQueueModel';
 import { ActivityBlock, ActivityList } from './Activity';
 import { TaskRefText } from './TaskRefText';
+import { Markdown } from './Markdown';
 import { useStore, useViewport, type PaneTab } from '../store';
 import { ceoNameOf } from '../orgModel';
 import { deleteThreadCopy, isTaskThread, talkedTaskThreads, threadMeta, visibleTaskThreads } from '../ceoThreads';
@@ -38,7 +39,7 @@ function CeoBubble({ text, at, name = 'CEO' }: { text: string; at: string; name?
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: 'var(--dim)' }}>
         <div className="ceo-mark" /><span className="mono c-text3">{name}</span><span>{messageTime(at)}</span>
       </div>
-      <div style={{ fontSize: 13, lineHeight: 1.55, color: 'var(--text-2)', textWrap: 'pretty', whiteSpace: 'pre-wrap' }}><TaskRefText text={text} /></div>
+      <Markdown text={text} className="ceo-text" />
     </div>
   );
 }
