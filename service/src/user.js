@@ -22,9 +22,7 @@ function cleanAbout(value) {
 }
 
 export function userSeedEntries(user) {
-  const entries = [`The user's name is ${user.name}.`];
-  if (user.about) entries.push(`In their own words: ${user.about}`);
-  return entries;
+  return [user.about ? `The user's name is ${user.name}. In their own words: ${user.about}` : `The user's name is ${user.name}.`];
 }
 
 export class UserStore {

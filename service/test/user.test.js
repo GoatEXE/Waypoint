@@ -33,7 +33,7 @@ test('user profile requires a name and keeps about optional', async () => {
 
 test('seed entries carry the name and the optional about sentence', () => {
   assert.deepEqual(userSeedEntries({ name: 'Ada' }), ["The user's name is Ada."]);
-  assert.deepEqual(userSeedEntries({ name: 'Ada', about: 'I build robots.' }), ["The user's name is Ada.", 'In their own words: I build robots.']);
+  assert.deepEqual(userSeedEntries({ name: 'Ada', about: 'I build robots.' }), ["The user's name is Ada. In their own words: I build robots."]);
 });
 
 test('seeding writes USER.md through Hermes memory once', async () => {
@@ -46,7 +46,7 @@ test('seeding writes USER.md through Hermes memory once', async () => {
   assert.equal(hermes.calls[0].script, SEED_USER_SCRIPT);
   assert.match(SEED_USER_SCRIPT, /load_on_disk_store/);
   assert.match(SEED_USER_SCRIPT, /apply_batch\('user'/);
-  assert.deepEqual(hermes.calls[0].input.entries, ["The user's name is Ada.", 'In their own words: I build robots.']);
+  assert.deepEqual(hermes.calls[0].input.entries, ["The user's name is Ada. In their own words: I build robots."]);
   await seedCeoUserProfile(hermes, users);
   assert.equal(hermes.calls.length, 1);
   assert.equal((await users.update({ about: 'Changed.' })).seed.state, 'done');
