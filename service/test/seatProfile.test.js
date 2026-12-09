@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OrgSeats } from '../src/orgSeats.js';
+import { OrgSeats, SEAT_SKILL } from '../src/orgSeats.js';
 import { fakeHermes } from './fakeHermes.js';
 
 function seats() {
@@ -33,4 +33,10 @@ test('seat edits write files, describe the profile, and set the model', async ()
   await assert.rejects(orgSeats.updateProfile('dev', { model: { provider: 'other', default: 'x' } }), /not supported/);
   await assert.rejects(orgSeats.updateProfile('dev', { secrets: 'x' }), /unsupported/);
   await assert.rejects(orgSeats.updateProfile('Bad', { soul: 'x' }), /seat id/);
+});
+
+test('seat skill keeps follow-ups to a seat whose role fits', () => {
+  assert.match(SEAT_SKILL, /assign the seat whose role fits it \("hermes profile list" shows the seats and their roles\)/);
+  assert.match(SEAT_SKILL, /Never assign work outside a seat's role\./);
+  assert.match(SEAT_SKILL, /If no seat fits, do not create the follow-up or hand in yet: use kanban_block with a question/);
 });

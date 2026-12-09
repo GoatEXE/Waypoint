@@ -16,7 +16,7 @@ Status: accepted by user direction.
 - Waypoint has one Hermes CEO / chief-of-staff role that delegates, provisions, and monitors work. Seats execute it.
 - Seats are Hermes profiles in the CEO's install, hired natively with `hermes profile create`. Seat definitions are jobs/personalities, not secret bundles.
 - Tasks are Hermes kanban tasks. The gateway dispatcher runs them; Waypoint adds refs and a GitHub-style thread view. Comments are how the user, the CEO, and seats talk about a task.
-- Pods are separate kanban boards with cloned seats that can see and message each other, created and torn down by the CEO. Learning flows back to the original seats through a reviewed diff of skills and memories.
+- Pods are separate kanban boards with cloned seats that can see and message each other, created and torn down by the CEO. The CEO starts one pod per piece of work when several pieces need the same seat at once, without asking; single-seat work stays on the main board. Seats only take work that fits their role. Learning flows back to the original seats through a reviewed diff of skills and memories.
 - Projects are GitHub repositories. Seats share the CEO's GitHub access.
 
 ## CEO home and bridge

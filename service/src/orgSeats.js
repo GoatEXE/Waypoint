@@ -13,7 +13,7 @@ description: How work moves through the user's approval in this Waypoint organiz
 
 Review is the user's approval gate, and you own the handoff into it.
 
-1. If something should happen once the user approves (filing issues, implementing a fix, reviewing a PR), create that follow-up now with kanban_create: parent it on your task and assign the best-suited seat ("hermes profile list" shows the seats and what they do). It waits until your task is approved. Write its body so that seat can start without asking you.
+1. If something should happen once the user approves (filing issues, implementing a fix, reviewing a PR), create that follow-up now with kanban_create: parent it on your task and assign the seat whose role fits it ("hermes profile list" shows the seats and their roles). It waits until your task is approved. Write its body so that seat can start without asking you. Never assign work outside a seat's role. If no seat fits, do not create the follow-up or hand in yet: use kanban_block with a question for the user that names the work and the role it needs.
 2. Hand your task in with kanban_request_review. The summary is what the user reads, so write it for a person, not a log:
    - Lead with the answer or outcome in one or two plain sentences. Use a short list only for several separate findings. Leave out commit hashes, file counts, and process details unless the user asked for them.
    - "To test:" gives steps the user can do themselves, in the app or on GitHub (for example "Archive any task; it should ask first."). Give shell commands only when there is no other way to check. If there is nothing to try, leave this out.
