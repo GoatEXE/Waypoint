@@ -618,7 +618,12 @@ button.org-node:hover, .org-seat:hover { border-color: var(--border-6); }
 .provider-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .provider-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 12px 14px; border: 1px solid var(--border-3); border-radius: 12px; background: var(--wash); color: var(--text); cursor: pointer; font: inherit; }
 .provider-card:hover { border-color: var(--border-6); }
-.provider-card.on { border-color: color-mix(in oklch, var(--acc) 70%, transparent); background: color-mix(in oklch, var(--acc) 8%, transparent); }
+.provider-card { position: relative; }
+.provider-card.on { border-color: var(--acc); background: color-mix(in oklch, var(--acc) 10%, transparent); box-shadow: 0 0 0 1px var(--acc); }
+.provider-card.on .provider-card-sub { color: var(--acc-text); }
+.provider-card:disabled { opacity: .5; cursor: default; }
+.provider-card-check { position: absolute; top: 8px; right: 10px; width: 18px; height: 18px; border-radius: 50%; background: var(--acc); color: var(--bg); font: 700 11px/18px var(--mono); text-align: center; }
+.provider-choice-note { font-size: 12.5px; color: var(--muted); text-align: center; }
 .provider-card-name { font-size: 14px; font-weight: 600; }
 .provider-card-sub { font-size: 12px; color: var(--muted); }
 .provider-code { font: 600 22px var(--mono); letter-spacing: .08em; text-align: center; padding: 6px 0; }

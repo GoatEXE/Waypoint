@@ -23,7 +23,7 @@ export function connectedProvider(status: HermesStatus | null, choice: ProviderC
   return providerReadiness(status, provider).on ? provider : null;
 }
 
-export function ProviderConnect({ onChange }: { onChange: (provider: Provider | null) => void }) {
+export function ProviderConnect({ onChange, ceoName }: { onChange: (provider: Provider | null) => void; ceoName: string }) {
   const [status, setStatus] = useState<HermesStatus | null>(null);
   const [choice, setChoice] = useState<ProviderChoice | null>(null);
   const [apiKeyMode, setApiKeyMode] = useState(false);
@@ -32,6 +32,7 @@ export function ProviderConnect({ onChange }: { onChange: (provider: Provider | 
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [finishing, setFinishing] = useState(false);
   const statusRequest = useRef(0);
 
   const loadStatus = async (fresh = false) => {
@@ -40,6 +41,7 @@ export function ProviderConnect({ onChange }: { onChange: (provider: Provider | 
       const next = await api.hermesStatus({ freshAuth: fresh });
       if (request === statusRequest.current) setStatus(next);
     } catch (e) { if (request === statusRequest.current) setError(errorText(e)); }
+    finally { if (request === statusRequest.current) setFinishing(false); }
   };
 
   useEffect(() => { void loadStatus(true); }, []);
@@ -52,11 +54,15 @@ export function ProviderConnect({ onChange }: { onChange: (provider: Provider | 
   useEffect(() => {
     if (!isActiveLogin(login)) return;
     const current = login!;
-    const timer = window.setInterval(async () => {
+    const check = async () => {
       try { applyLogin(await api.getLogin(current.provider, current.id)); }
       catch (e) { if (isMissingLoginError(e)) setLogin({ ...current, state: 'failed', authUrl: '', userCode: '', message: 'Sign-in expired. Try again.' }); }
-    }, 2500);
-    return () => window.clearInterval(timer);
+    };
+    const timer = window.setInterval(() => void check(), 1500);
+    const back = () => { if (document.visibilityState === 'visible') void check(); };
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); };
   }, [login]);
 
   const option = CHOICES.find(c => c.id === choice);
@@ -67,7 +73,7 @@ export function ProviderConnect({ onChange }: { onChange: (provider: Provider | 
   const downHealth = runtimeHealth(status, null, true);
 
   const applyLogin = (next: HermesLogin) => {
-    if (shouldClearLoginPrompt(next)) { setLogin(null); setCode(''); void loadStatus(true); return; }
+    if (shouldClearLoginPrompt(next)) { setLogin(null); setCode(''); setFinishing(true); void loadStatus(true); return; }
     setLogin(next);
   };
   const run = async (label: string, fn: () => Promise<void>) => {
@@ -80,24 +86,35 @@ export function ProviderConnect({ onChange }: { onChange: (provider: Provider | 
   };
   const signIn = () => option && run('login', async () => { setCode(''); setLogin(await api.startLogin(option.subscription, option.flow)); });
   const submitCode = () => login && code.trim() && run('code', async () => { applyLogin(await api.submitLoginCode(login.provider, login.id, code.trim())); await loadStatus(true); });
-  const saveKey = () => provider && key.trim() && run('key', async () => { await api.saveApiKey(provider, key.trim()); setKey(''); await loadStatus(true); });
+  const saveKey = () => provider && key.trim() && run('key', async () => { await api.saveApiKey(provider, key.trim()); setKey(''); setFinishing(true); await loadStatus(true); });
+  const waiting = Boolean(busy) || finishing || isActiveLogin(login);
+  const optionName = option?.name;
 
   return (
     <div className="stack">
       <div className="provider-cards">
         {CHOICES.map(c => {
           const connected = providerReadiness(status, c.subscription).on || providerReadiness(status, c.apiKey).on;
+          const chosen = choice === c.id;
+          const sub = chosen && ready ? `${ceoName}'s model` : connected ? 'Connected' : chosen && apiKeyMode ? 'API key' : 'Subscription';
           return (
-            <button key={c.id} type="button" className={'provider-card' + (choice === c.id ? ' on' : '')} aria-pressed={choice === c.id} onClick={() => pick(c.id)}>
+            <button key={c.id} type="button" className={'provider-card' + (chosen ? ' on' : '')} aria-pressed={chosen} disabled={waiting && !chosen} onClick={() => pick(c.id)}>
+              {chosen && <span className="provider-card-check" aria-hidden="true">✓</span>}
               <ProviderMark kind={c.id} />
               <span className="provider-card-name">{c.name}</span>
-              <span className="provider-card-sub">{connected ? 'Connected' : choice === c.id && apiKeyMode ? 'API key' : 'Subscription'}</span>
+              <span className="provider-card-sub">{sub}</span>
             </button>
           );
         })}
       </div>
 
-      <Reveal show={Boolean(option && !ready)}>
+      <Reveal show={Boolean(option && ready)}>
+        <div role="status" className="provider-choice-note">{ceoName} will use {optionName}. You can change this later in Settings.</div>
+      </Reveal>
+      <Reveal show={Boolean(option && !ready && finishing)}>
+        <div role="status" className="provider-choice-note">Finishing sign-in…</div>
+      </Reveal>
+      <Reveal show={Boolean(option && !ready && !finishing)}>
         <div className="stack">
           <Reveal show={!running && Boolean(status)}>
             <div className="stack" style={{ gap: 8 }}>
@@ -115,10 +132,13 @@ export function ProviderConnect({ onChange }: { onChange: (provider: Provider | 
           <Reveal show={!apiKeyMode && Boolean(login?.userCode)}>
             <div className="provider-code mono">{login?.userCode}</div>
           </Reveal>
+          <Reveal show={!apiKeyMode && login?.state === 'pending' && !login.requiresCode}>
+            <div role="status" style={{ fontSize: 12, color: 'var(--muted)', textAlign: 'center' }}>Waiting for you to finish signing in…</div>
+          </Reveal>
           <Reveal show={!apiKeyMode && Boolean(login?.requiresCode && login.state === 'pending')}>
             <div style={{ display: 'flex', gap: 6 }}>
               <input className="input" type="password" autoComplete="off" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void submitCode(); } }} placeholder="Authorization code" style={{ flex: 1, minWidth: 0 }} />
-              <button type="button" className="btn btn-primary" disabled={!code.trim() || !!busy} onClick={() => void submitCode()}>Submit</button>
+              <button type="button" className="btn btn-primary" disabled={!code.trim() || !!busy} onClick={() => void submitCode()}>{busy === 'code' ? 'Checking…' : 'Submit'}</button>
             </div>
           </Reveal>
           <Reveal show={!apiKeyMode && (login?.state === 'failed' || login?.state === 'cancelled')}>
@@ -130,7 +150,7 @@ export function ProviderConnect({ onChange }: { onChange: (provider: Provider | 
           <Reveal show={apiKeyMode}>
             <div style={{ display: 'flex', gap: 6 }}>
               <input className="input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={e => setKey(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void saveKey(); } }} placeholder={`${option?.name === 'Codex' ? 'OpenAI' : 'Anthropic'} API key`} style={{ flex: 1, minWidth: 0 }} disabled={!running} />
-              <button type="button" className="btn btn-primary" disabled={!running || !key.trim() || !!busy} onClick={() => void saveKey()}>Save</button>
+              <button type="button" className="btn btn-primary" disabled={!running || !key.trim() || !!busy} onClick={() => void saveKey()}>{busy === 'key' ? 'Saving…' : 'Save'}</button>
             </div>
           </Reveal>
           <Reveal show>
