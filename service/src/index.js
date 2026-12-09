@@ -45,7 +45,7 @@ export async function createApp(env = process.env) {
   board.github = github;
   if (config.hermes.autoStart) {
     void hermes.reconcileStartup()
-      .then((result) => { logger.info('hermes_reconciled', { action: result.action, executed: result.executed, state: result.status?.state, running: result.status?.running }); if (result.status?.running) void projectSync.syncAll(); })
+      .then((result) => { logger.info('hermes_reconciled', { action: result.action, executed: result.executed, state: result.status?.state, running: result.status?.running }); if (result.status?.running) { void projectSync.syncAll(); void portal.warm('ceo'); } })
       .catch((error) => logger.warn('hermes_reconcile_skipped', { message: error.message }));
   }
 
