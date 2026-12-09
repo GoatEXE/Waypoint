@@ -65,6 +65,48 @@ export interface CeoSendResponse extends CeoConversation { sessionId: string; re
 export interface CeoThread { threadId: string; title: string; ref: string | null; status: BoardStatus | null; messageCount: number; updatedAt: string | null; lastText: string }
 
 const inflightGets = new Map<string, Promise<unknown>>();
+const RECENT_KEY = 'waypoint-recent';
+const RECENT_MAX_ENTRIES = 80;
+const RECENT_MAX_CHARS = 400_000;
+const recentGets = loadRecent();
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let peeking = false;
+let peekedPath: string | null = null;
+
+function loadRecent(): Map<string, unknown> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    return new Map(Array.isArray(saved) ? saved.filter(e => Array.isArray(e) && typeof e[0] === 'string') : []);
+  } catch { return new Map(); }
+}
+
+function saveRecent() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      const entries = [...recentGets].filter(([, v]) => JSON.stringify(v).length < RECENT_MAX_CHARS).slice(-RECENT_MAX_ENTRIES);
+      localStorage.setItem(RECENT_KEY, JSON.stringify(entries));
+    } catch {   }
+  }, 500);
+}
+
+function remember(path: string, body: unknown) {
+  recentGets.delete(path);
+  recentGets.set(path, body);
+  saveRecent();
+}
+
+export function recent<T>(call: () => Promise<T>): T | undefined {
+  peeking = true;
+  peekedPath = null;
+  try { void call().catch(() => undefined); } finally { peeking = false; }
+  return peekedPath === null ? undefined : recentGets.get(peekedPath) as T | undefined;
+}
+
+export function forgetRecent() {
+  recentGets.clear();
+  try { localStorage.removeItem(RECENT_KEY); } catch {   }
+}
 
 function parseBody(raw: string): unknown {
   if (!raw) return {};
@@ -99,6 +141,10 @@ function responseError(body: unknown, status: number) {
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const method = init?.method || 'GET';
+  if (peeking) {
+    peekedPath = method === 'GET' ? path : null;
+    return new Promise<T>(() => undefined);
+  }
   if (method === 'GET' && inflightGets.has(path)) return inflightGets.get(path) as Promise<T>;
   const request = (async () => {
     const res = await fetch(`/api${path}`, {
@@ -107,6 +153,7 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
     });
     const body = parseBody(await res.text().catch(() => ''));
     if (!res.ok) throw new ApiError(responseError(body, res.status), res.status, body);
+    if (method === 'GET' || method === 'PUT' || method === 'PATCH') remember(path, body);
     return body as T;
   })();
   if (method === 'GET') {

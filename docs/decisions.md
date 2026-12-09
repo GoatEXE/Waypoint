@@ -39,6 +39,11 @@ Status: accepted by user direction.
 - API-key fallback is explicit and distinct from subscription/OAuth login. Keys are stored through Hermes credential lifecycle helpers and never returned to the browser.
 - Secrets, tokens, and credentials are never committed.
 
+## Read performance
+
+- Slow Hermes reads (tasks, seats, seat profiles, status, skills, CEO threads, usage, memory, pods) go through a service read cache. A repeat read answers from the last result and refreshes in the background. While the app is in use, a warmer refreshes recently used reads every few seconds. Any write through the service or the CEO bridge clears the cache.
+- The app keeps the last response for each read in browser storage and shows it immediately on navigation or reload, then replaces it with the fresh result. Unsaved edits are never overwritten by a refresh.
+
 ## Product and UI scope
 
 - Eventual desktop packaging target is Electron.

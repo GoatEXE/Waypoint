@@ -17,6 +17,7 @@ import { SeatFeedback } from './seatFeedback.js';
 import { ProjectSync } from './projectSync.js';
 import { DevMode } from './devMode.js';
 import { createBridgeHandler, createHandler } from './routes.js';
+import { ReadCache } from './readCache.js';
 import { listenControl } from './controlChannel.js';
 
 export async function createApp(env = process.env) {
@@ -49,24 +50,27 @@ export async function createApp(env = process.env) {
       .catch((error) => logger.warn('hermes_reconcile_skipped', { message: error.message }));
   }
 
-  const context = { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, projectSync, devMode, logger };
+  const reads = new ReadCache({ logger });
+  const context = { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, projectSync, devMode, logger, reads };
   const server = http.createServer(createHandler(context));
   const bridgeServer = http.createServer(createBridgeHandler(context));
   return { ...context, server, bridgeServer };
 }
 
 export async function main() {
-  const { server, bridgeServer, config, logger, portal, devMode } = await createApp();
+  const { server, bridgeServer, config, logger, portal, devMode, reads } = await createApp();
 
   await new Promise((resolve, reject) => {
     bridgeServer.once('error', reject);
     bridgeServer.listen(config.port, config.host, resolve);
   });
   await listenControl(server, config.control);
+  reads.start();
   logger.info('service_started', { bridge: { host: config.host, port: config.port }, control: { transport: config.control.transport, path: config.control.socketPath }, dryRun: config.dryRun });
   const shutdown = (signal) => {
     logger.info('shutdown_started', { signal });
     devMode.close();
+    reads.stop();
     const close = (s) => new Promise((resolve) => s.close((error) => resolve(error)));
     Promise.all([close(server), close(bridgeServer), portal.close('shutdown').then(() => null, (error) => error)]).then((errors) => {
       const error = errors.find(Boolean);

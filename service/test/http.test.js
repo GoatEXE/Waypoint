@@ -132,3 +132,19 @@ test('Hermes skill HTTP routes expose all skills, safe detail, and toggle errors
   } finally { await stop(app.server, app.bridgeServer); }
 });
 
+
+test('slow reads answer from cache until a write clears it', async () => {
+  const app = await start();
+  try {
+    let version = 1;
+    app.board.list = async () => ({ tasks: [{ id: `t_${version}` }] });
+    app.board.create = async () => { version = 2; return { id: 't_2' }; };
+    const read = () => fetch(`${app.base}/tasks`).then((r) => r.json());
+    assert.deepEqual(await read(), { tasks: [{ id: 't_1' }] });
+    version = 3;
+    assert.deepEqual(await read(), { tasks: [{ id: 't_1' }] }, 'a repeat read is served from cache');
+    const created = await fetch(`${app.base}/tasks`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'New', project: 'p' }) });
+    assert.equal(created.status, 201);
+    assert.deepEqual(await read(), { tasks: [{ id: 't_2' }] }, 'the read after a write is fresh');
+  } finally { await stop(app.server, app.bridgeServer); }
+});

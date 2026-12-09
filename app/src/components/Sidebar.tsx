@@ -4,7 +4,7 @@ import { ACC } from '../model';
 import { activeProject, useRoute, type View } from '../routes';
 import { useStore } from '../store';
 import { NavIcon, type NavIconName } from './NavIcon';
-import { api, pendingLearning, type OrgSeat } from '../api';
+import { api, pendingLearning, recent, type OrgSeat } from '../api';
 import { needsYou } from '../taskQueueModel';
 import { SeatMark } from './ProviderMark';
 import { SeatIcon } from './SeatIcon';
@@ -38,7 +38,7 @@ export function Sidebar() {
   const dryRun = state.config?.dryRun ? DRY_RUN_REASON : undefined;
   const route = useRoute();
   const activeProj = activeProject(route);
-  const [seats, setSeats] = useState<OrgSeat[]>([]);
+  const [seats, setSeats] = useState<OrgSeat[]>(() => recent(api.orgSeats)?.seats ?? []);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; place: 'before' | 'after' } | null>(null);
   const shownPods = state.pods.filter(pod => pod.status === 'active' || pendingLearning(pod) > 0);

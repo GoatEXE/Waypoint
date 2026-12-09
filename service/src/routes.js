@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { publicConfig } from './config.js';
 import { badRequest, forbidden, toErrorResponse, unsupportedMediaType } from './errors.js';
+import { cacheableRead } from './readCache.js';
 
 
 const NOT_FOUND = { status: 404, body: { error: { code: 'not_found', message: 'Route not found' } } };
@@ -8,7 +9,13 @@ const NOT_FOUND = { status: 404, body: { error: { code: 'not_found', message: 'R
 export function createHandler(ctx) {
   return createJsonHandler(ctx.logger, (request, url) => {
     assertMutationSafety(request);
-    return route(request, url, ctx);
+    const { reads } = ctx;
+    if (!reads) return route(request, url, ctx);
+    if (cacheableRead(request.method, url)) {
+      const read = { method: 'GET', url: request.url, headers: request.headers };
+      return reads.get(url.pathname + url.search, () => route(read, url, ctx));
+    }
+    return request.method === 'GET' ? route(request, url, ctx) : afterClearing(reads, () => route(request, url, ctx));
   });
 }
 
@@ -16,8 +23,14 @@ export function createBridgeHandler(ctx) {
   return createJsonHandler(ctx.logger, async (request, url) => {
     if (request.method !== 'POST' || url.pathname !== '/bridge/tools') return NOT_FOUND;
     assertMutationSafety(request);
-    return { body: await bridgeTool(request, ctx) };
+    const run = async () => ({ body: await bridgeTool(request, ctx) });
+    return ctx.reads ? afterClearing(ctx.reads, run) : run();
   });
+}
+
+async function afterClearing(reads, run) {
+  reads.clear();
+  try { return await run(); } finally { reads.clear(); }
 }
 
 function createJsonHandler(logger, dispatch) {

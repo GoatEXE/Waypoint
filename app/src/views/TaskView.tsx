@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, type BoardTaskLink, type OrgSeat } from '../api';
+import { api, recent, type BoardTaskLink, type OrgSeat } from '../api';
 import { useSplitCols } from '../components/layout';
 import { AssigneeSelect, ProjectSelect } from '../components/TaskFields';
 import { SeatFeedback } from '../components/SeatFeedback';
@@ -32,7 +32,7 @@ export function TaskView({ id }: { id: string }) {
   const { load, setLoad, loadTask, activity } = useTaskDetail(id);
   const actions = useTaskActions(load.status === 'ready' ? load.task : null, setLoad);
   const { busy, run, setConfirming, confirmPanel } = actions;
-  const [seats, setSeats] = useState<OrgSeat[]>([]);
+  const [seats, setSeats] = useState<OrgSeat[]>(() => recent(api.orgSeats)?.seats ?? []);
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState(false);
 

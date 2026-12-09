@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as D from '../data';
 import { projById, st } from '../model';
-import { api, type CeoThread } from '../api';
+import { api, recent, type CeoThread } from '../api';
 import { needsYou, taskLabel } from '../taskQueueModel';
 import { ActivityBlock, ActivityList } from './Activity';
 import { TaskRefText } from './TaskRefText';
@@ -62,7 +62,7 @@ function threadName(thread: CeoThread | undefined, id: string) {
 }
 
 function useCeoThreads(refreshKey: unknown) {
-  const [data, setData] = useState<{ threads: CeoThread[]; busyThreadId: string | null }>({ threads: [], busyThreadId: null });
+  const [data, setData] = useState<{ threads: CeoThread[]; busyThreadId: string | null }>(() => recent(api.ceoThreads) ?? { threads: [], busyThreadId: null });
   const [version, setVersion] = useState(0);
   useEffect(() => {
     let active = true;

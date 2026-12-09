@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, type AppConfig, type HermesStatus, type BoardTask, type Pod, type Mission, type MissionInput, type OrganizationInput, type OrganizationState, type Project, type UserInput, type UserState } from './api';
+import { api, forgetRecent, recent, type AppConfig, type HermesStatus, type BoardTask, type Pod, type Mission, type MissionInput, type OrganizationInput, type OrganizationState, type Project, type UserInput, type UserState } from './api';
 import { createdBoardTask, ceoLiveUpdated, ceoLoadFailed, ceoLoadStarted, ceoLoadSucceeded, ceoSendFailed, ceoSendStarted, ceoSendSucceeded, cleanCeoMessage, emptyCeoState, type CeoState } from './ceoConversation';
 import type { LessonPick } from './data';
 import { liveTasks, type Resolved } from './model';
@@ -39,6 +39,7 @@ export interface AppState {
 }
 
 const STORAGE_KEY = 'waypoint-web';
+const BOARD_POLL_MS = 5000;
 const PERSISTED = ['pane', 'missionOpen', 'missionsExpanded', 'ceoThread', 'dryRunDismissed'] as const;
 
 function cleanMissionOpen(saved: unknown): Record<string, boolean> {
@@ -53,13 +54,23 @@ function cleanPane(saved: Partial<AppState>): AppState['pane'] {
   return { open: typeof pane.open === 'boolean' ? pane.open : fallback.open, tab, item: null, taskView: paneTaskView(pane.taskView), ceoList: paneCeoList(pane.ceoList) };
 }
 
+function recentMissions(): MissionsState {
+  const missions = recent(api.missions)?.missions;
+  return missions ? missionsLoadSucceeded(missions) : initialMissionsState;
+}
+
+function recentRuntime(): AppState['runtime'] {
+  const status = recent(() => api.hermesStatus({ freshAuth: true })) ?? recent(api.hermesStatus) ?? null;
+  return { status, error: null, checked: Boolean(status), starting: false, startError: '' };
+}
+
 function initialState(): AppState {
   let saved: Partial<AppState> = {};
   try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch {   }
   return {
     pane: cleanPane(saved),
     resolved: {}, picks: {}, seat: '', podStopped: false, missionOpen: cleanMissionOpen(saved.missionOpen), missionsExpanded: saved.missionsExpanded === true,
-    ceo: emptyCeoState, ceoThread: typeof saved.ceoThread === 'string' && saved.ceoThread ? saved.ceoThread : 'general', missions: initialMissionsState, projects: [], pods: [], board: [], projectMission: null, org: { loaded: false, configured: false, organization: null }, user: { loaded: false, configured: false, user: null }, runtime: { status: null, error: null, checked: false, starting: false, startError: '' }, config: null, dryRunDismissed: saved.dryRunDismissed === true, modal: null, toast: null, theme: readTheme(window.localStorage),
+    ceo: emptyCeoState, ceoThread: typeof saved.ceoThread === 'string' && saved.ceoThread ? saved.ceoThread : 'general', missions: recentMissions(), projects: recent(api.projects)?.projects ?? [], pods: recent(api.pods)?.pods ?? [], board: recent(api.tasks)?.tasks ?? [], projectMission: null, org: { loaded: false, configured: false, organization: null }, user: { loaded: false, configured: false, user: null }, runtime: recentRuntime(), config: null, dryRunDismissed: saved.dryRunDismissed === true, modal: null, toast: null, theme: readTheme(window.localStorage),
   };
 }
 
@@ -101,6 +112,7 @@ function useAppStore() {
     loadOrganization: async () => {
       try {
         const org = await api.organization();
+        if (!org.configured) forgetRecent();
         set({ org: { ...org, loaded: true } });
       } catch (err) {
         set(s => ({ org: { ...s.org, loaded: true, error: errorText(err) } }));
@@ -267,6 +279,10 @@ function useAppStore() {
   useEffect(() => { void actions.loadMissions(); void actions.loadOrganization(); void actions.loadUser(); void actions.loadProjects(); void actions.loadPods(); void actions.refreshRuntime(true); void actions.loadConfig(); }, [actions]);
   useEffect(() => {
     const timer = window.setInterval(() => void actions.refreshRuntime(), 15000);
+    return () => window.clearInterval(timer);
+  }, [actions]);
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (!document.hidden) void actions.loadBoard(); }, BOARD_POLL_MS);
     return () => window.clearInterval(timer);
   }, [actions]);
 

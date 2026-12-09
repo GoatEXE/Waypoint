@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type HermesModelCatalog, type SeatProfile } from '../api';
+import { api, recent, type HermesModelCatalog, type SeatProfile } from '../api';
 import { PROVIDERS, connectedProviders } from '../providerConfig';
 import { errorText } from '../runtimeHealth';
 import { useStore } from '../store';
@@ -27,16 +27,17 @@ function TextSection({ label, hint, value, rows, disabled, onChange }: { label: 
 
 export function SeatProfileEditor({ id }: { id: string }) {
   const { state, flash } = useStore();
-  const [saved, setSaved] = useState<Draft | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [catalog, setCatalog] = useState<HermesModelCatalog | null>(null);
+  const [saved, setSaved] = useState<Draft | null>(() => recent(() => api.seatProfile(id)) ?? null);
+  const [draft, setDraft] = useState<Draft | null>(saved);
+  const [catalog, setCatalog] = useState<HermesModelCatalog | null>(() => recent(() => api.hermesModelCatalog()) ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
-    setSaved(null); setDraft(null); setError('');
-    api.seatProfile(id).then(p => { if (active) { setSaved(p); setDraft(p); } }).catch(e => { if (active) setError(errorText(e)); });
+    const shown = recent(() => api.seatProfile(id)) ?? null;
+    setSaved(shown); setDraft(shown); setError('');
+    api.seatProfile(id).then(p => { if (active) { setSaved(p); setDraft(d => d === shown ? p : d); } }).catch(e => { if (active && !shown) setError(errorText(e)); });
     api.hermesModelCatalog().then(c => { if (active) setCatalog(c); }).catch(() => undefined);
     return () => { active = false; };
   }, [id]);

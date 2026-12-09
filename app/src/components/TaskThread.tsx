@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, isNotFoundError, type BoardTaskDetail, type TaskActivity, type TaskRun, type WorkerActivityItem } from '../api';
+import { api, isNotFoundError, recent, type BoardTaskDetail, type TaskActivity, type TaskRun, type WorkerActivityItem } from '../api';
 import { activityPollMs, groupUpdates, isUserAuthor, runActivityItems, threadEntries, type ThreadBlock } from '../taskThread';
 import { ConfirmPanel } from './ConfirmPanel';
 import { TaskRefText } from './TaskRefText';
@@ -25,9 +25,10 @@ export function formatDateTime(iso?: string | null): string {
 }
 
 function useTaskActivity(taskRef: string, running: boolean, runCount: number) {
-  const [activity, setActivity] = useState<TaskActivity | null>(null);
+  const [activity, setActivity] = useState<TaskActivity | null>(() => recent(() => api.taskActivity(taskRef)) ?? null);
   useEffect(() => {
     let active = true;
+    setActivity(recent(() => api.taskActivity(taskRef)) ?? null);
     const load = () => api.taskActivity(taskRef).then(next => { if (active) setActivity(next); }).catch(() => undefined);
     void load();
     if (!running) return () => { active = false; };
@@ -37,9 +38,14 @@ function useTaskActivity(taskRef: string, running: boolean, runCount: number) {
   return activity;
 }
 
+function cachedTask(id: string): TaskLoadState {
+  const task = recent(() => api.task(id));
+  return task ? { status: 'ready', task } : { status: 'loading' };
+}
+
 export function useTaskDetail(id: string) {
   const { state } = useStore();
-  const [load, setLoad] = useState<TaskLoadState>({ status: 'loading' });
+  const [load, setLoad] = useState<TaskLoadState>(() => cachedTask(id));
 
   const loadTask = useCallback(async () => {
     try {
@@ -50,7 +56,7 @@ export function useTaskDetail(id: string) {
     }
   }, [id]);
 
-  useEffect(() => { setLoad({ status: 'loading' }); void loadTask(); }, [loadTask]);
+  useEffect(() => { setLoad(cachedTask(id)); void loadTask(); }, [id, loadTask]);
   const boardKey = JSON.stringify(state.board.find(t => t.ref === id || t.id === id) || null);
   const seenBoardKey = useRef(boardKey);
   useEffect(() => {
