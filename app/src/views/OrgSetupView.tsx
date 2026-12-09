@@ -150,7 +150,7 @@ export function OrgSetupView() {
             <div className="eyebrow">CONNECT</div>
             <h1 className="h1">Connect {ceoName.trim() || 'the CEO'} to a model</h1>
           </div>
-          <ProviderConnect onChange={setProvider} />
+          <ProviderConnect onChange={setProvider} ceoName={ceoName.trim() || 'The CEO'} />
         </div>}
 
         {step === 4 && <div key={4} className={'setup-body ' + direction}>
