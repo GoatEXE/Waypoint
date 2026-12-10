@@ -44,6 +44,12 @@ Status: accepted by user direction.
 - Slow Hermes reads (tasks, seats, seat profiles, status, skills, CEO threads, usage, memory, pods) go through a service read cache. A repeat read answers from the last result and refreshes in the background. While the app is in use, a warmer refreshes recently used reads every few seconds. Any write through the service or the CEO bridge clears the cache.
 - The app keeps the last response for each read in browser storage and shows it immediately on navigation or reload, then replaces it with the fresh result. Unsaved edits are never overwritten by a refresh.
 
+## Chat attachments
+
+- The CEO chat accepts pasted, dropped, or picked files: up to 10 per message, 10 MB each. They are saved under the CEO's Hermes home in `waypoint/attachments`, and the app shows them in the conversation.
+- PNG, JPEG, GIF, and WebP images go to the model directly. `hermes chat` only takes one `--image`, so image turns run through a small launcher that adds Waypoint's images to the list Hermes already passes to the model (`_collect_query_images`). If a Hermes update renames that function, image turns fail loudly instead of silently dropping images. Turns without images run plain `hermes chat`.
+- Other files are listed in the message by local path, and the CEO opens them with its file tools. They are served back to the browser only as downloads.
+
 ## Product and UI scope
 
 - Eventual desktop packaging target is Electron.

@@ -72,12 +72,28 @@ export class NativeHost {
     return { command: python, args: [...flags, '-c', prelude ? `${prelude}\n${script}` : script, ...args], options: { env: this.env(), windowsHide: true } };
   }
 
+  hermesWithImages(args, images) {
+    const command = this.python(IMAGE_LAUNCHER, args);
+    return { ...command, options: { ...command.options, env: { ...command.options.env, WAYPOINT_CEO_IMAGES: JSON.stringify(images) } } };
+  }
+
   hermesDetached(args) {
     return { command: this.bin, args, options: { env: this.env(), windowsHide: true, detached: true, stdio: 'ignore' } };
   }
 }
 
 const RUN_MAIN = 'runpy.run_module(';
+
+export const IMAGE_LAUNCHER = `import json, os, runpy
+from pathlib import Path
+waypoint_images = [Path(p) for p in json.loads(os.environ.pop('WAYPOINT_CEO_IMAGES', '[]'))]
+import cli as waypoint_cli
+waypoint_collect = waypoint_cli._collect_query_images
+def waypoint_collect_images(query, image_arg=None):
+    message, images = waypoint_collect(query, image_arg)
+    return message, list(dict.fromkeys([*images, *waypoint_images]))
+waypoint_cli._collect_query_images = waypoint_collect_images
+runpy.run_module('hermes_cli.main', run_name='__main__', alter_sys=True)`;
 
 export function runtimeFromLauncher(stdout) {
   let argv;

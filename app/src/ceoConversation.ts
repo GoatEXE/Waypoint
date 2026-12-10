@@ -1,4 +1,4 @@
-import type { ActivityItem, CeoConversation, CeoLiveTurn, CeoMessage, CeoSendResponse } from './api';
+import type { ActivityItem, CeoAttachment, CeoConversation, CeoLiveTurn, CeoMessage, CeoSendResponse } from './api';
 
 export interface CeoState {
   sessionId: string | null;
@@ -9,6 +9,8 @@ export interface CeoState {
   sendError: string | null;
   pendingMessage: string | null;
   failedMessage: string | null;
+  pendingAttachments: CeoAttachment[];
+  failedAttachments: CeoAttachment[];
   live: CeoLiveTurn | null;
   busyThreadId: string | null;
 }
@@ -22,6 +24,8 @@ export const emptyCeoState: CeoState = {
   sendError: null,
   pendingMessage: null,
   failedMessage: null,
+  pendingAttachments: [],
+  failedAttachments: [],
   live: null,
   busyThreadId: null,
 };
@@ -55,7 +59,7 @@ function hasConfirmedTurn(messages: CeoMessage[], attemptedText: string) {
 }
 
 export function ceoLoadSucceeded(state: CeoState, conversation: CeoConversation): CeoState {
-  const failedMessage = state.failedMessage && !hasConfirmedTurn(conversation.messages, state.failedMessage)
+  const failedMessage = state.failedMessage !== null && !hasConfirmedTurn(conversation.messages, state.failedMessage)
     ? state.failedMessage
     : null;
   return {
@@ -67,7 +71,9 @@ export function ceoLoadSucceeded(state: CeoState, conversation: CeoConversation)
     live: conversation.live ?? null,
     busyThreadId: conversation.busyThreadId ?? null,
     pendingMessage: null,
+    pendingAttachments: [],
     failedMessage,
+    failedAttachments: failedMessage === null ? [] : state.failedAttachments,
     sendError: failedMessage ? state.sendError : null,
   };
 }
@@ -80,14 +86,14 @@ export function ceoLoadFailed(state: CeoState, error: string): CeoState {
   return { ...state, loading: false, loadError: error };
 }
 
-export function ceoSendStarted(state: CeoState, message: string): CeoState {
-  return { ...state, sending: true, sendError: null, pendingMessage: message, failedMessage: null };
+export function ceoSendStarted(state: CeoState, message: string, attachments: CeoAttachment[] = []): CeoState {
+  return { ...state, sending: true, sendError: null, pendingMessage: message, pendingAttachments: attachments, failedMessage: null, failedAttachments: [] };
 }
 
 export function ceoSendSucceeded(state: CeoState, response: CeoSendResponse): CeoState {
-  return { ...state, sending: false, sendError: null, pendingMessage: null, failedMessage: null, live: null, busyThreadId: null, sessionId: response.sessionId, messages: response.messages };
+  return { ...state, sending: false, sendError: null, pendingMessage: null, pendingAttachments: [], failedMessage: null, failedAttachments: [], live: null, busyThreadId: null, sessionId: response.sessionId, messages: response.messages };
 }
 
 export function ceoSendFailed(state: CeoState, error: string): CeoState {
-  return { ...state, sending: false, sendError: error, failedMessage: state.pendingMessage, pendingMessage: null, live: null };
+  return { ...state, sending: false, sendError: error, failedMessage: state.pendingMessage, failedAttachments: state.pendingAttachments, pendingMessage: null, pendingAttachments: [], live: null };
 }

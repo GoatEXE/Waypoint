@@ -148,3 +148,30 @@ test('slow reads answer from cache until a write clears it', async () => {
     assert.deepEqual(await read(), { tasks: [{ id: 't_2' }] }, 'the read after a write is fresh');
   } finally { await stop(app.server, app.bridgeServer); }
 });
+
+test('CEO attachments upload as JSON and download with safe headers', async () => {
+  const app = await start();
+  try {
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    const post = (body) => fetch(`${app.base}/hermes/ceo/attachments`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const created = await post({ name: 'shot.png', data: png.toString('base64') });
+    assert.equal(created.status, 201);
+    const image = await created.json();
+    assert.equal(image.type, 'image/png');
+    assert.equal(image.path, undefined);
+    const served = await fetch(`${app.base}/hermes/ceo/attachments/${image.id}`);
+    assert.equal(served.status, 200);
+    assert.equal(served.headers.get('content-type'), 'image/png');
+    assert.equal(served.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(served.headers.get('content-disposition'), /^inline;/);
+    assert.ok(Buffer.from(await served.arrayBuffer()).equals(png));
+    const page = await (await post({ name: 'page.html', data: Buffer.from('<script>alert(1)</script>').toString('base64') })).json();
+    const download = await fetch(`${app.base}/hermes/ceo/attachments/${page.id}`);
+    assert.equal(download.headers.get('content-type'), 'application/octet-stream');
+    assert.match(download.headers.get('content-disposition'), /^attachment;/);
+    await download.arrayBuffer();
+    assert.equal((await fetch(`${app.base}/hermes/ceo/attachments/nope`)).status, 404);
+    const raw = await fetch(`${app.base}/hermes/ceo/attachments`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: png });
+    assert.equal(raw.status, 415);
+  } finally { await stop(app.server, app.bridgeServer); }
+});

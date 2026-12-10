@@ -6,9 +6,10 @@ import { badRequest, conflict, lifecycleError, notFound, timeout as timeoutError
 import { createHermesHost, killTree } from './hermesHost.js';
 import { ONBOARDING_SKILL, ONBOARDING_SKILL_NAME } from './onboardingSkill.js';
 import { seedCeoUserProfile } from './user.js';
+import { AttachmentStore, attachmentPrompt, isImageAttachment, normalizeStoredAttachments, publicAttachment } from './attachments.js';
 import { activityDetail, applyStreamEvent, finalActivity, normalizeActivity, publicActivity, pushActivity, streamLineReader } from './activity.js';
 
-export const CEO_CHAT_HINT = 'You are replying in the Waypoint app chat pane, a graphical chat surface. Markdown renders with GitHub flavor: use short paragraphs, bullet or numbered lists, **bold** for labels, `code` for names, paths, and commands, and tables when comparing several items. Never line up columns with spaces. Files: there is no attachment channel, so give an absolute path or URL in plain text.';
+export const CEO_CHAT_HINT = 'You are replying in the Waypoint app chat pane, a graphical chat surface. Markdown renders with GitHub flavor: use short paragraphs, bullet or numbered lists, **bold** for labels, `code` for names, paths, and commands, and tables when comparing several items. Never line up columns with spaces. Attachments: images the user attaches reach you directly, and other files arrive as local paths you can open with your file tools. To hand a file back, give its absolute path or URL in plain text.';
 const CEO_SETTINGS = [['approvals.single_query_mode', 'approve'], ['kanban.review_dispatch', 'false'], ['platform_hints.cli.replace', CEO_CHAT_HINT]];
 const ALLOWED_PROVIDERS = new Set(['openai-codex', 'anthropic', 'openai-api', 'openai']);
 const CATALOG_PROVIDERS = ['openai-codex', 'anthropic', 'openai-api'];
@@ -59,6 +60,7 @@ export class HermesRuntime {
     this.runner = runner;
     this.spawner = spawner;
     this.host = createHermesHost(config);
+    this.attachments = new AttachmentStore(path.join(this.host.home, 'waypoint', 'attachments'));
     this.logins = new Map();
     this.modelCatalogCache = new Map();
     this.modelCatalogInflight = new Map();
@@ -228,29 +230,42 @@ export class HermesRuntime {
     pushActivity(this.liveTurn.activity, { kind: 'action', name, detail: activityDetail(detail, [this.config.bridge.token]), status });
   }
 
+  saveAttachment(input) {
+    return this.attachments.save(input);
+  }
+
+  readAttachment(id) {
+    return this.attachments.read(id);
+  }
+
   async sendCeoMessage(input = {}) {
-    const message = normalizeCeoMessage(input?.message, this.config.hermes.ceoMaxMessageChars);
+    const attachments = await this.attachments.resolve(input?.attachments);
+    const message = normalizeCeoMessage(input?.message, this.config.hermes.ceoMaxMessageChars, attachments.length > 0);
+    const shared = attachments.map(publicAttachment);
+    const userExtra = shared.length ? { attachments: shared } : {};
     const threadId = normalizeThreadId(input?.threadId);
     const context = typeof input?.context === 'string' ? input.context.slice(0, THREAD_CONTEXT_MAX) : '';
     if (this.ceoTurnInFlight) throw conflict('A CEO turn is already active. Wait for it to finish before sending another message.', { busyThreadId: this.liveTurn?.threadId || null });
     this.ceoTurnInFlight = true;
     let before = { sessionId: null, messages: [] };
-    const turn = { threadId, startedAt: new Date().toISOString(), message: redactSensitiveText(message, [this.config.bridge.token]), activity: [] };
+    const turn = { threadId, startedAt: new Date().toISOString(), message: redactSensitiveText(message, [this.config.bridge.token]), attachments: shared, activity: [] };
     this.liveTurn = turn;
     let pendingWritten = false;
     try {
       before = await this.readCeoConversation(threadId);
-      await this.writeCeoConversation({ sessionId: before.sessionId, messages: capMessages([...before.messages, { role: 'user', text: turn.message, at: turn.startedAt, status: 'sent' }], this.config.hermes.ceoMaxMessages) }, threadId);
+      await this.writeCeoConversation({ sessionId: before.sessionId, messages: capMessages([...before.messages, { role: 'user', text: turn.message, at: turn.startedAt, status: 'sent', ...userExtra }], this.config.hermes.ceoMaxMessages) }, threadId);
       pendingWritten = true;
       await this.assertCeoTurnReady();
-      const prompt = !before.sessionId && context ? `${context}\n\n${message}` : message;
-      const result = await this.runCeoChat(prompt, before.sessionId, threadId, (event) => this.recordStreamEvent(turn, event));
+      const body = attachmentPrompt(message, attachments);
+      const prompt = !before.sessionId && context ? `${context}\n\n${body}` : body;
+      const images = attachments.filter(isImageAttachment).map((item) => item.path);
+      const result = await this.runCeoChat(prompt, before.sessionId, threadId, (event) => this.recordStreamEvent(turn, event), images);
       const sessionId = result.sessionId || before.sessionId;
       if (!sessionId) throw lifecycleError('Hermes CEO did not report a session id for this turn.');
       const reply = normalizeCeoReply(result.reply, this.config.hermes.ceoMaxMessageChars, [this.config.bridge.token]);
       const atUser = turn.startedAt;
       const atCeo = new Date().toISOString();
-      const messages = capMessages([...before.messages, { role: 'user', text: turn.message, at: atUser, status: 'sent' }, ...activityMessage(turn), { role: 'ceo', text: reply, at: atCeo, status: 'confirmed' }], this.config.hermes.ceoMaxMessages);
+      const messages = capMessages([...before.messages, { role: 'user', text: turn.message, at: atUser, status: 'sent', ...userExtra }, ...activityMessage(turn), { role: 'ceo', text: reply, at: atCeo, status: 'confirmed' }], this.config.hermes.ceoMaxMessages);
       const conversation = { sessionId, messages };
       await this.writeCeoConversation(conversation, threadId);
       this.logger?.info?.('ceo_turn_completed', { sessionIdPresent: true, messageCount: messages.length, activity: turn.activity.length });
@@ -274,7 +289,7 @@ export class HermesRuntime {
     const marker = 'The previous CEO turn ended before Waypoint could confirm the outcome. Do not automatically retry; refresh the conversation and decide whether to send a follow-up.';
     const messages = capMessages([
       ...before.messages,
-      { role: 'user', text: turn.message, at: turn.startedAt, status: 'outcome_unknown' },
+      { role: 'user', text: turn.message, at: turn.startedAt, status: 'outcome_unknown', ...(turn.attachments?.length ? { attachments: turn.attachments } : {}) },
       ...activityMessage(turn),
       { role: 'ceo', text: marker, at: new Date().toISOString(), status: 'outcome_unknown' },
     ], this.config.hermes.ceoMaxMessages);
@@ -351,10 +366,11 @@ export class HermesRuntime {
     await this.writeCeoState({ ...state, threadNames: { ...state.threadNames, [threadId]: `waypoint-ceo-${threadId}-${stamp}-${randomUUID().slice(0, 8)}` } });
   }
 
-  async runCeoChat(message, sessionId, threadId = GENERAL_THREAD, onEvent = undefined) {
+  async runCeoChat(message, sessionId, threadId = GENERAL_THREAD, onEvent = undefined, images = []) {
     const conversationName = sessionId ? '' : await this.ensureCeoConversationName(threadId);
     const args = buildCeoChatArgs(this.host.home, sessionId, this.config.hermes, conversationName);
-    const child = this.spawnHermes(this.host.hermes(args), { timeoutMs: this.config.hermes.ceoTurnTimeoutMs });
+    const command = images.length ? this.host.hermesWithImages(args, images) : this.host.hermes(args);
+    const child = this.spawnHermes(command, { timeoutMs: this.config.hermes.ceoTurnTimeoutMs });
     return runCeoChatChild(child, message, { timeoutMs: this.config.hermes.ceoTurnTimeoutMs, outputLimitBytes: this.config.hermes.ceoOutputLimitBytes, onEvent });
   }
 
@@ -910,9 +926,9 @@ print(json.dumps({'ok':True}))
 function normalizeReadyProvider(provider) {
   try { return normalizeProvider(provider); } catch { return ''; }
 }
-function normalizeCeoMessage(message, maxChars) {
+function normalizeCeoMessage(message, maxChars, allowEmpty = false) {
   const text = String(message ?? '').trim();
-  if (!text) throw badRequest('message is required');
+  if (!text && !allowEmpty) throw badRequest('message is required');
   if (text.length > maxChars) throw badRequest('message is too long', { maxChars });
   if (/\x00/.test(text)) throw badRequest('message contains unsupported characters');
   return text;
@@ -1017,6 +1033,8 @@ function normalizeCeoConversation(value = {}, maxMessages = 100, maxChars = 4000
       at: message.at,
     };
     if (['sent', 'confirmed', 'outcome_unknown'].includes(message.status)) normalized.status = message.status;
+    const attachments = message.role === 'user' ? normalizeStoredAttachments(message.attachments) : [];
+    if (attachments.length) normalized.attachments = attachments;
     return normalized;
   }) : [];
   return { sessionId, messages: capMessages(messages, maxMessages) };
@@ -1036,12 +1054,18 @@ function activityMessage(turn) {
   return [{ role: 'activity', at: turn.activity[0].at, items: finalActivity(turn.activity) }];
 }
 function publicLiveTurn(turn) {
-  return { startedAt: turn.startedAt, message: turn.message, items: publicActivity(turn.activity) };
+  return { startedAt: turn.startedAt, message: turn.message, ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), items: publicActivity(turn.activity) };
+}
+function attachmentsLabel(attachments = []) {
+  if (!attachments?.length) return '';
+  const images = attachments.filter(isImageAttachment).length;
+  if (images === attachments.length) return images === 1 ? 'Sent an image' : `Sent ${images} images`;
+  return attachments.length === 1 ? 'Sent a file' : `Sent ${attachments.length} files`;
 }
 function threadSummary(id, conversation) {
   const spoken = conversation.messages.filter((message) => message.role !== 'activity');
   const last = spoken.at(-1);
-  return { threadId: id, messageCount: spoken.length, updatedAt: last?.at || null, lastText: last ? last.text.slice(0, 120) : '' };
+  return { threadId: id, messageCount: spoken.length, updatedAt: last?.at || null, lastText: last ? (last.text || attachmentsLabel(last.attachments)).slice(0, 120) : '' };
 }
 function buildCeoChatArgs(home, sessionId, hermesConfig, conversationName = '') {
   const args = ['chat', '--query-file', '-', '--format', 'stream-json'];

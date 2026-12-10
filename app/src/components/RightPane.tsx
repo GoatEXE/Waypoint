@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as D from '../data';
 import { projById, st } from '../model';
-import { api, recent, type CeoThread } from '../api';
+import { api, recent, type CeoAttachment, type CeoThread } from '../api';
+import { AttachmentTray, MessageAttachments, useAttachmentDraft } from './Attachments';
 import { needsYou, taskLabel } from '../taskQueueModel';
 import { ActivityBlock, ActivityList } from './Activity';
 import { TaskRefText } from './TaskRefText';
@@ -23,10 +24,11 @@ function messageTime(at: string) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-function UserBubble({ text, meta, children }: { text: string; meta?: string; children?: ReactNode }) {
+function UserBubble({ text, meta, attachments = [], children }: { text: string; meta?: string; attachments?: CeoAttachment[]; children?: ReactNode }) {
   return (
     <div className="stack" style={{ alignSelf: 'flex-end', maxWidth: '86%', alignItems: 'flex-end', gap: 4 }}>
-      <div className="bubble-you"><TaskRefText text={text} /></div>
+      <MessageAttachments attachments={attachments} />
+      {text && <div className="bubble-you"><TaskRefText text={text} /></div>}
       {meta && <span style={{ fontSize: 11, color: 'var(--fainter)' }}>{meta}</span>}
       {children}
     </div>
@@ -269,6 +271,9 @@ function CeoChat() {
   const nav = useNavigate();
   const health = useRuntimeHealth();
   const [draft, setDraft] = useState('');
+  const files = useAttachmentDraft();
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const loadedRef = useRef(false);
   const ceo = state.ceo;
@@ -278,7 +283,7 @@ function CeoChat() {
   const elapsed = useElapsed(working ? ceo.live?.startedAt || null : null);
 
   useEffect(() => {
-    if (loadedRef.current || ceo.messages.length || ceo.sending || ceo.pendingMessage || ceo.failedMessage) return;
+    if (loadedRef.current || ceo.messages.length || ceo.sending || ceo.pendingMessage !== null || ceo.failedMessage !== null) return;
     loadedRef.current = true;
     void loadCeoConversation();
   }, [loadCeoConversation, ceo.messages.length, ceo.sending, ceo.pendingMessage, ceo.failedMessage]);
@@ -297,14 +302,34 @@ function CeoChat() {
 
   const otherBusy = !working && ceo.busyThreadId && ceo.busyThreadId !== state.ceoThread;
   const blocked = working || Boolean(otherBusy);
+  const canSend = (Boolean(draft.trim()) || files.ready.length > 0) && !blocked && !files.uploading && !files.failed;
   const send = () => {
     const text = draft.trim();
-    if (!text || blocked) return;
+    if (!canSend) return;
+    const attachments = files.ready;
     setDraft('');
-    void sendCeoMessage(text);
+    files.clear();
+    void sendCeoMessage(text, false, undefined, attachments);
   };
+  const onPaste = (e: ReactClipboardEvent) => {
+    if (!e.clipboardData.files.length) return;
+    e.preventDefault();
+    files.add(e.clipboardData.files, true);
+  };
+  const onDrop = (e: ReactDragEvent) => {
+    setDragging(false);
+    if (!e.dataTransfer.files.length) return;
+    e.preventDefault();
+    if (!working) files.add(e.dataTransfer.files);
+  };
+  const onDragOver = (e: ReactDragEvent) => {
+    if (!Array.from(e.dataTransfer.types).includes('Files')) return;
+    e.preventDefault();
+    if (!dragging) setDragging(true);
+  };
+  const sendTitle = files.uploading ? 'Waiting for attachments to upload' : files.failed ? 'Remove the attachment that failed to upload' : undefined;
   const refreshConversation = () => { if (!ceo.loading) void loadCeoConversation(); };
-  const hasVisibleMessages = ceo.messages.length > 0 || ceo.pendingMessage || ceo.failedMessage;
+  const hasVisibleMessages = ceo.messages.length > 0 || ceo.pendingMessage !== null || ceo.failedMessage !== null;
 
   return (
     <>
@@ -321,12 +346,12 @@ function CeoChat() {
         )}
         {ceo.messages.map((m, i) => {
           if (m.role === 'activity') return <ActivityBlock key={`${m.at}-${i}`} items={m.items || []} />;
-          if (m.role === 'user') return <UserBubble key={`${m.at}-${i}`} text={m.text || ''} meta={messageTime(m.at)} />;
+          if (m.role === 'user') return <UserBubble key={`${m.at}-${i}`} text={m.text || ''} attachments={m.attachments} meta={messageTime(m.at)} />;
           return <CeoBubble key={`${m.at}-${i}`} text={m.text || ''} at={m.at} />;
         })}
-        {ceo.pendingMessage && <UserBubble text={ceo.pendingMessage} meta="Sent" />}
-        {ceo.failedMessage && (
-          <UserBubble text={ceo.failedMessage} meta="Reply not confirmed">
+        {ceo.pendingMessage !== null && <UserBubble text={ceo.pendingMessage} attachments={ceo.pendingAttachments} meta="Sent" />}
+        {ceo.failedMessage !== null && (
+          <UserBubble text={ceo.failedMessage} attachments={ceo.failedAttachments} meta="Reply not confirmed">
             <div className="stack" style={{ gap: 6, alignItems: 'flex-end' }}>
               {ceo.sendError && <div role="alert" style={{ fontSize: 11.5, color: 'var(--faint)', textAlign: 'right' }}>{ceo.sendError}</div>}
               {ceo.sendError && !health.ready && <button className="btn sm btn-primary" onClick={() => nav(health.cause === 'setup' ? '/connectors' : '/settings')}>{health.cause === 'setup' ? 'Open Connectors' : 'Open Settings'}</button>}
@@ -347,17 +372,23 @@ function CeoChat() {
       </div>
       <div style={{ padding: '12px 14px 14px', borderTop: '1px solid var(--line)' }}>
         {otherBusy && <div className="act-hint" style={{ marginBottom: 8 }}>{ceoName} is busy in another thread.</div>}
-        <div className="composer">
+        <div className={'composer' + (dragging ? ' dragging' : '')} onDragOver={onDragOver} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }} onDrop={onDrop}>
+          <AttachmentTray draft={files} />
           <textarea
             rows={2}
             value={draft}
             placeholder={`Message ${agentName}…`}
             disabled={working}
             onChange={e => setDraft(e.target.value)}
+            onPaste={onPaste}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: 'var(--fainter)' }}>
-            <button className="btn btn-primary" style={{ marginLeft: 'auto', padding: '5px 11px', borderRadius: 6, fontSize: 12}} disabled={!draft.trim() || blocked} onClick={send}>{working ? 'Working…' : 'Send'}</button>
+            <input ref={fileInputRef} type="file" multiple hidden onChange={e => { files.add(e.target.files); e.target.value = ''; }} />
+            <button type="button" className="icon-btn composer-attach" title="Attach images or files" aria-label="Attach images or files" disabled={working} onClick={() => fileInputRef.current?.click()}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
+            </button>
+            <button className="btn btn-primary" style={{ marginLeft: 'auto', padding: '5px 11px', borderRadius: 6, fontSize: 12}} disabled={!canSend} title={sendTitle} onClick={send}>{working ? 'Working…' : 'Send'}</button>
           </div>
         </div>
       </div>
