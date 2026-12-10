@@ -1,14 +1,15 @@
 import { useLocation } from 'react-router-dom';
 
 export type View =
-  | 'mission' | 'project' | 'task' | 'pod' | 'seat'
+  | 'dashboard' | 'mission' | 'project' | 'task' | 'pod' | 'seat'
   | 'tasks' | 'org' | 'github' | 'inbox' | 'routines' | 'artifacts' | 'skills' | 'connectors' | 'settings' | 'help' | 'profile' | 'notfound';
 
 export interface Route { v: View; id?: string }
 
 export function parseRoute(path: string): Route {
   const [a, b, c] = path.split('/').filter(Boolean).map(decodeURIComponent);
-  if (!a) return { v: 'mission' };
+  if (!a) return { v: 'dashboard' };
+  if (a === 'missions' && !b) return { v: 'mission' };
   if (a === 'missions' && b && !c) return { v: 'mission', id: b };
   if (a === 'projects' && b && !c) return { v: 'project', id: b };
   if (a === 'tasks' && !b) return { v: 'tasks' };

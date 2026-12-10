@@ -72,10 +72,10 @@ test('a collapsed list still shows the open mission when it is past the first th
 });
 
 test('mission pages route by mission id', () => {
-  assert.deepEqual(parseRoute('/'), { v: 'mission' });
+  assert.deepEqual(parseRoute('/'), { v: 'dashboard' });
+  assert.deepEqual(parseRoute('/missions'), { v: 'mission' });
   assert.deepEqual(parseRoute('/missions/m2'), { v: 'mission', id: 'm2' });
   assert.deepEqual(parseRoute(missionPath('mission a/b')), { v: 'mission', id: 'mission a/b' });
-  assert.equal(parseRoute('/missions').v, 'notfound');
   assert.equal(parseRoute('/missions/m2/extra').v, 'notfound');
 });
 
@@ -84,7 +84,8 @@ test('the viewed mission follows the route, project, or task instead of the firs
   const projects = [{ id: 'p1', missionId: 'm1' }, { id: 'p3', missionId: 'm3' }, { id: 'p9', missionId: null }];
   const board = [{ id: 't_1', ref: 'W-1', projectId: 'p3' }, { id: 't_2', ref: 'W-2', projectId: 'p9' }];
   const at = (path: string) => routeMission(s, parseRoute(path), projects, board)?.id ?? null;
-  assert.equal(at('/'), 'm1');
+  assert.equal(at('/missions'), 'm1');
+  assert.equal(at('/'), null);
   assert.equal(at('/missions/m4'), 'm4');
   assert.equal(at('/missions/gone'), null);
   assert.equal(at('/projects/p3'), 'm3');

@@ -10,6 +10,7 @@ import { RightPane } from './components/RightPane';
 import { PANE_EXIT_MS } from './components/layout';
 import { Modal } from './components/Modal';
 import { MissionView } from './views/MissionView';
+import { DashboardView } from './views/DashboardView';
 import { ProjectView } from './views/ProjectView';
 import { TaskView } from './views/TaskView';
 import { ArtifactsView, RoutinesView } from './views/WorkspaceViews';
@@ -31,6 +32,7 @@ import { OrgSetupView, UserSetupView } from './views/OrgSetupView';
 function View() {
   const r = parseRoute(useLocation().pathname);
   switch (r.v) {
+    case 'dashboard': return <DashboardView />;
     case 'mission': return <MissionView key={r.id || ''} id={r.id} />;
     case 'project': return <ProjectView id={r.id!} />;
     case 'tasks': return <TasksView />;
