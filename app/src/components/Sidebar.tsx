@@ -127,10 +127,10 @@ export function Sidebar() {
 
   return (
     <aside className="sidebar">
-      <div className="brand">
+      <button type="button" className={'brand' + (route.v === 'dashboard' ? ' active' : '')} title="Dashboard" aria-current={route.v === 'dashboard' ? 'page' : undefined} onClick={() => nav('/')}>
         {state.org.organization?.logo ? <img className="brand-logo" src={state.org.organization.logo} alt="" /> : <div className="brand-mark" />}
         <div className="brand-name" title={state.org.organization?.name}>{state.org.organization?.name || 'Waypoint'}</div>
-      </div>
+      </button>
       <div className="new-assign-wrap">
         <button className="new-assign" onClick={() => openModal('assignment')}>
           <span className="plus">+</span>Ask {ceoNameOf(state.org.organization)}
@@ -154,7 +154,7 @@ export function Sidebar() {
           <div className="sb-label-row"><span className="sb-label">{missions.length > 1 ? 'MISSIONS' : 'MISSION'}</span><AddButton onClick={() => openModal('mission')} /></div>
           {!missions.length && (
             <div className={'sb-mission' + (route.v === 'mission' ? ' active' : '')}>
-              <div className="sb-mission-link" style={{ paddingLeft: 8 }} onClick={() => nav('/')}>
+              <div className="sb-mission-link" style={{ paddingLeft: 8 }} onClick={() => nav('/missions')}>
                 <div className="diamond" />
                 <span className="ellipsis" style={{ fontWeight: 500 }} title={missionLabel}>{missionLabel}</span>
               </div>

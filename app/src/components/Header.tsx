@@ -11,12 +11,13 @@ interface Crumb { label: string; to: string; mono?: boolean }
 const WS: Partial<Record<Route['v'], string>> = { routines: 'Routines', artifacts: 'Artifacts', skills: 'Skills', connectors: 'Connectors', settings: 'Settings', help: 'Help', profile: 'Profile' };
 
 export function crumbsFor(r: Route, mission: Pick<Mission, 'id' | 'title'> | null, projects: Project[], board: BoardTask[]): Crumb[] {
-  const m: Crumb = mission ? { label: mission.title, to: missionPath(mission.id) } : { label: 'Workspace', to: '/' };
+  const m: Crumb = mission ? { label: mission.title, to: missionPath(mission.id) } : { label: 'Workspace', to: '/missions' };
   const taskCrumbs = (key: string): Crumb[] => {
     const t = board.find(x => x.ref === key || x.id === key);
     return [m, { label: 'Tasks', to: '/tasks' }, { label: t?.ref || key, to: '/tasks/' + encodeURIComponent(key), mono: true }];
   };
   switch (r.v) {
+    case 'dashboard': return [{ label: 'Dashboard', to: '/' }];
     case 'mission': return [m];
     case 'project': return [m, { label: projects.find(p => p.id === r.id)?.name || 'Project', to: '/projects/' + r.id }];
     case 'task': return taskCrumbs(r.id!);

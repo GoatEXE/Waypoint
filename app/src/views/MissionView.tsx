@@ -101,7 +101,7 @@ export function MissionView({ id }: { id?: string }) {
       await api.deleteMission(confirmDelete.id);
       setConfirmDelete(null);
       await loadMissions();
-      if (id) { flash('Mission deleted. Its tasks remain on the board.'); nav('/'); return; }
+      if (id) { flash('Mission deleted. Its tasks remain on the board.'); nav('/missions'); return; }
       setDeleted(true);
     } catch (error) {
       setDeleteError(errorText(error));
@@ -156,7 +156,7 @@ export function MissionView({ id }: { id?: string }) {
         <h1 className="mission-h1">Mission not found</h1>
         <p className="mission-lede">This mission may have been deleted. Pick another one from the sidebar.</p>
         <div style={{ display: 'flex', gap: 10 }}>
-          <button className="btn lg btn-primary" onClick={() => nav('/')}>Open first mission</button>
+          <button className="btn lg btn-primary" onClick={() => nav('/missions')}>Open first mission</button>
         </div>
       </div>
     );
