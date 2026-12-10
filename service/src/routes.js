@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { publicConfig } from './config.js';
-import { badRequest, forbidden, toErrorResponse, unsupportedMediaType } from './errors.js';
+import { ATTACHMENT_UPLOAD_MAX_BYTES, isImageAttachment } from './attachments.js';
+import { badRequest, forbidden, payloadTooLarge, toErrorResponse, unsupportedMediaType } from './errors.js';
 import { cacheableRead } from './readCache.js';
 
 
@@ -39,7 +40,10 @@ function createJsonHandler(logger, dispatch) {
     try {
       const url = new URL(request.url, 'http://waypoint.local');
       const result = await dispatch(request, url);
-      sendJson(response, result.status || 200, result.body);
+      if (result.raw) {
+        response.writeHead(result.status || 200, result.headers);
+        response.end(result.raw);
+      } else sendJson(response, result.status || 200, result.body);
       logger.info('request', { method: request.method, path: url.pathname, status: result.status || 200, ms: Date.now() - started });
     } catch (error) {
       const { status, payload } = toErrorResponse(error);
@@ -130,11 +134,14 @@ async function route(request, url, { config, store, organization, users, profile
   if (method === 'GET' && pathname === '/hermes/ceo/threads') return { body: await ceoThreads(board, hermes) };
   const ceoThreadMatch = pathname.match(/^\/hermes\/ceo\/threads\/([^/]+)$/);
   if (method === 'DELETE' && ceoThreadMatch) return { body: await hermes.deleteCeoThread(decodeRouteParam(ceoThreadMatch[1])) };
+  if (method === 'POST' && pathname === '/hermes/ceo/attachments') return { status: 201, body: await hermes.saveAttachment(await readBody(request, ATTACHMENT_UPLOAD_MAX_BYTES)) };
+  const attachmentMatch = pathname.match(/^\/hermes\/ceo\/attachments\/([^/]+)$/);
+  if (method === 'GET' && attachmentMatch) return attachmentResponse(await hermes.readAttachment(decodeRouteParam(attachmentMatch[1])));
   if (method === 'POST' && pathname === '/hermes/ceo/messages') {
     const body = await readBody(request);
     const threadId = body?.threadId || undefined;
     const context = threadId ? await taskThreadContext(board, threadId) : '';
-    return { body: await hermes.sendCeoMessage({ message: body?.message, threadId, context }) };
+    return { body: await hermes.sendCeoMessage({ message: body?.message, attachments: body?.attachments, threadId, context }) };
   }
   if (method === 'GET' && pathname === '/hermes/model-catalog') return { body: await hermes.modelCatalog(url.searchParams.get('provider') || '', { refresh: ['1', 'true'].includes(url.searchParams.get('refresh')) }) };
   if (method === 'POST' && pathname === '/hermes/lifecycle') return { body: await hermes.lifecycle((await readBody(request)).action) };
@@ -336,9 +343,27 @@ function decodeRouteParam(value) {
   catch { throw badRequest('Route parameter is not valid percent-encoding'); }
 }
 
-async function readBody(request) {
+function attachmentResponse({ attachment, bytes }) {
+  const image = isImageAttachment(attachment);
+  const disposition = `${image ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(attachment.name)}`;
+  return { status: 200, raw: bytes, headers: {
+    'content-type': image ? attachment.type : 'application/octet-stream',
+    'content-length': String(bytes.length),
+    'content-disposition': disposition,
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': "default-src 'none'; sandbox",
+    'cache-control': 'private, max-age=31536000, immutable',
+  } };
+}
+
+async function readBody(request, maxBytes = Infinity) {
   const chunks = [];
-  for await (const chunk of request) chunks.push(chunk);
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > maxBytes) throw payloadTooLarge('Request body is too large.', { maxBytes });
+    chunks.push(chunk);
+  }
   const raw = Buffer.concat(chunks).toString('utf8');
   if (!raw) return {};
   try { return JSON.parse(raw); } catch { throw badRequest('Request body must be valid JSON'); }

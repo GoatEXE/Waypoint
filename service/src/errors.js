@@ -11,6 +11,7 @@ export const notFound = (message, details) => new AppError(404, 'not_found', mes
 export const conflict = (message, details) => new AppError(409, 'conflict', message, details);
 export const lifecycleError = (message, details) => new AppError(422, 'lifecycle_error', message, details);
 export const forbidden = (message, details) => new AppError(403, 'forbidden', message, details);
+export const payloadTooLarge = (message, details) => new AppError(413, 'payload_too_large', message, details);
 export const unsupportedMediaType = (message, details) => new AppError(415, 'unsupported_media_type', message, details);
 export const timeout = (message, details) => new AppError(504, 'timeout', message, details);
 export const hermesMissing = () => new AppError(503, 'hermes_unavailable', "Hermes isn't installed or isn't on PATH. Install Hermes (or set HERMES_BIN), then retry.");

@@ -58,8 +58,9 @@ export type HermesSkillUpdateResponse = HermesSkill | { skill: HermesSkill };
 export interface ActivityItem { kind: 'tool' | 'action'; name: string; detail: string; status: 'running' | 'ok' | 'error' | 'unknown'; durationMs?: number; at?: string }
 export interface SeatFeedbackMessage { role: 'user' | 'seat' | 'activity'; text?: string; at: string; items?: ActivityItem[]; rating?: 'up' | 'down' }
 export interface SeatFeedbackConversation { seat: string; task: string; messages: SeatFeedbackMessage[]; live: { startedAt: string; message: string; items: ActivityItem[] } | null }
-export interface CeoMessage { role: 'user' | 'ceo' | 'activity'; text?: string; at: string; status?: 'sent' | 'confirmed' | 'outcome_unknown'; items?: ActivityItem[] }
-export interface CeoLiveTurn { startedAt: string; message: string; items: ActivityItem[] }
+export interface CeoAttachment { id: string; name: string; type: string; size: number }
+export interface CeoMessage { role: 'user' | 'ceo' | 'activity'; text?: string; at: string; status?: 'sent' | 'confirmed' | 'outcome_unknown'; items?: ActivityItem[]; attachments?: CeoAttachment[] }
+export interface CeoLiveTurn { startedAt: string; message: string; attachments?: CeoAttachment[]; items: ActivityItem[] }
 export interface CeoConversation { threadId?: string; sessionId: string | null; messages: CeoMessage[]; live?: CeoLiveTurn | null; busyThreadId?: string | null }
 export interface CeoSendResponse extends CeoConversation { sessionId: string; reply: string }
 export interface CeoThread { threadId: string; title: string; ref: string | null; status: BoardStatus | null; messageCount: number; updatedAt: string | null; lastText: string }
@@ -163,6 +164,8 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   return request;
 }
 
+export const attachmentUrl = (id: string) => `/api/hermes/ceo/attachments/${encodeURIComponent(id)}`;
+
 export const api = {
   config: () => json<AppConfig>('/config'),
   organization: () => json<OrganizationState>('/organization'),
@@ -192,7 +195,8 @@ export const api = {
   ceoConversation: (threadId = 'general') => json<CeoConversation>(`/hermes/ceo/conversation?threadId=${encodeURIComponent(threadId)}`),
   ceoThreads: () => json<{ threads: CeoThread[]; busyThreadId: string | null }>('/hermes/ceo/threads'),
   deleteCeoThread: (threadId: string) => json<{ deleted: true; threadId: string }>(`/hermes/ceo/threads/${encodeURIComponent(threadId)}`, { method: 'DELETE', body: '{}' }),
-  sendCeoMessage: (message: string, threadId = 'general') => json<CeoSendResponse>('/hermes/ceo/messages', { method: 'POST', body: JSON.stringify({ message, threadId }) }),
+  sendCeoMessage: (message: string, threadId = 'general', attachments: string[] = []) => json<CeoSendResponse>('/hermes/ceo/messages', { method: 'POST', body: JSON.stringify(attachments.length ? { message, threadId, attachments } : { message, threadId }) }),
+  uploadCeoAttachment: (name: string, data: string) => json<CeoAttachment>('/hermes/ceo/attachments', { method: 'POST', body: JSON.stringify({ name, data }) }),
   missions: () => json<{ missions: Mission[] }>('/missions'),
   tasks: () => json<{ tasks: BoardTask[] }>('/tasks'),
   createMission: (body: MissionInput) => json<Mission>('/missions', { method: 'POST', body: JSON.stringify(body) }),

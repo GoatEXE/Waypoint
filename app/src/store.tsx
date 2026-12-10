@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, forgetRecent, recent, type AppConfig, type HermesStatus, type BoardTask, type Pod, type Mission, type MissionInput, type OrganizationInput, type OrganizationState, type Project, type UserInput, type UserState } from './api';
+import { api, forgetRecent, recent, type AppConfig, type HermesStatus, type BoardTask, type CeoAttachment, type Pod, type Mission, type MissionInput, type OrganizationInput, type OrganizationState, type Project, type UserInput, type UserState } from './api';
 import { createdBoardTask, ceoLiveUpdated, ceoLoadFailed, ceoLoadStarted, ceoLoadSucceeded, ceoSendFailed, ceoSendStarted, ceoSendSucceeded, cleanCeoMessage, emptyCeoState, type CeoState } from './ceoConversation';
 import type { LessonPick } from './data';
 import { liveTasks, type Resolved } from './model';
@@ -229,9 +229,9 @@ function useAppStore() {
         .catch(err => set(s => s.ceoThread === thread ? { ceo: ceoLoadFailed(s.ceo, errorText(err)) } : {}));
       return true;
     },
-    sendCeoMessage: async (message: string, openPane = false, onTaskCreated?: (ref: string) => void) => {
+    sendCeoMessage: async (message: string, openPane = false, onTaskCreated?: (ref: string) => void, attachments: CeoAttachment[] = []) => {
       const text = cleanCeoMessage(message);
-      if (!text) return { ok: false, error: 'Message is empty' };
+      if (!text && !attachments.length) return { ok: false, error: 'Message is empty' };
       if (ceoSendingRef.current) return { ok: false, error: 'A CEO message is already sending' };
       ceoSendingRef.current = true;
       ceoSendVersionRef.current += 1;
@@ -254,11 +254,11 @@ function useAppStore() {
         }).catch(() => undefined);
       }, 1500);
       set(s => ({
-        ceo: ceoSendStarted(s.ceo, text),
+        ceo: ceoSendStarted(s.ceo, text, attachments),
         ...(openPane ? { pane: { ...s.pane, open: true, tab: 'ceo' as const, ceoList: false } } : {}),
       }));
       try {
-        const response = await api.sendCeoMessage(text, thread);
+        const response = await api.sendCeoMessage(text, thread, attachments.map(a => a.id));
         await followCreated();
         void actions.loadBoard();
         void actions.loadMissions();
