@@ -525,6 +525,45 @@ textarea.input { resize: vertical; line-height: 1.5; }
 [data-status="review"], [data-tile="review"] { --st: oklch(0.74 0.13 300); }
 [data-tile="done"] { --st: oklch(0.74 0.14 155); }
 [data-status="archived"] { --st: oklch(0.62 0.01 260); }
+.board-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.board-toggle input { margin-top: 3px; accent-color: var(--acc); }
+.board-toggle > span { display: flex; flex-direction: column; gap: 2px; }
+.board-link { background: none; border: none; padding: 0; font: inherit; cursor: pointer; }
+.board-members { display: flex; flex-wrap: wrap; gap: 8px; }
+.board-member { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+button.board-member:hover { border-color: var(--border-4); }
+.board-member.chair { cursor: default; color: var(--muted); }
+.board-chair-mark { color: var(--acc); font-size: 12px; line-height: 1; }
+.board-propose { display: flex; flex-direction: column; overflow: hidden; }
+.board-propose-input { border: none; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.5; padding: 12px 14px; resize: vertical; outline: none; min-height: 72px; }
+.board-propose:focus-within { border-color: var(--border-4); }
+.board-propose-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px 8px 14px; border-top: 1px solid var(--row-line); font-size: 12px; color: var(--faint); }
+.board-propose-foot .btn { flex: none; padding: 6px 12px; font-size: 12.5px; }
+.board-cols { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.board-history { display: flex; flex-direction: column; padding: 6px 0; overflow: hidden; }
+.board-history-row.active { background: var(--hover); box-shadow: inset 2px 0 0 var(--acc); }
+.board-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.board-meeting { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.board-meeting-head { display: flex; flex-direction: column; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.board-meeting-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--faint); }
+.board-topic { font-size: 15px; color: var(--text); line-height: 1.5; }
+[data-meeting="running"] { --st: oklch(0.72 0.14 252); }
+[data-meeting="done"] { --st: oklch(0.74 0.14 155); }
+[data-meeting="failed"], [data-meeting="interrupted"] { --st: oklch(0.72 0.15 45); }
+.board-section { display: flex; flex-direction: column; gap: 10px; }
+.board-section-title { font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.board-speech { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.board-speech.chair { border-color: color-mix(in oklch, var(--acc) 45%, var(--border)); }
+.board-speech-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
+.board-speech-tag { font-size: 11px; font-weight: 400; color: var(--muted); padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; }
+.board-speech-time { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--faint); }
+.board-speech-body { font-size: 13.5px; line-height: 1.55; color: var(--text-2, var(--text)); }
+.board-speech-failed { font-size: 13px; color: var(--faint); font-style: italic; }
+.board-passed { font-size: 12.5px; color: var(--faint); padding-left: 2px; }
+.board-live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.board-live .act-list { flex-basis: 100%; }
+.board-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--acc); animation: wp-pulse 1.4s ease-in-out infinite; }
+@media (max-width: 900px) { .board-cols { grid-template-columns: minmax(0, 1fr); } .board-propose-foot { flex-direction: column; align-items: stretch; } }
 .dash .lede { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
 .dash-needs { background: none; border: none; padding: 0; font: inherit; cursor: pointer; }
 .dash-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }

@@ -14,6 +14,7 @@ import { OrgSeats } from './orgSeats.js';
 import { KanbanBoard } from './kanban.js';
 import { Pods } from './pods.js';
 import { SeatFeedback } from './seatFeedback.js';
+import { Board } from './board.js';
 import { ProjectSync } from './projectSync.js';
 import { DevMode } from './devMode.js';
 import { createBridgeHandler, createHandler } from './routes.js';
@@ -39,6 +40,8 @@ export async function createApp(env = process.env) {
   const pods = new Pods({ config, hermes, board, orgSeats });
   orgSeats.excluded = () => pods.seatIds();
   const seatFeedback = new SeatFeedback({ config, hermes, board });
+  const boardroom = new Board({ config, hermes, orgSeats, organization });
+  orgSeats.board = boardroom;
   const projectSync = new ProjectSync({ config, hermes, store, logger });
   const devMode = new DevMode({ config, logger });
   board.projects = projectSync;
@@ -51,7 +54,7 @@ export async function createApp(env = process.env) {
   }
 
   const reads = new ReadCache({ logger });
-  const context = { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, projectSync, devMode, logger, reads };
+  const context = { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger, reads };
   const server = http.createServer(createHandler(context));
   const bridgeServer = http.createServer(createBridgeHandler(context));
   return { ...context, server, bridgeServer };

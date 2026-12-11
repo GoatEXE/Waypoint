@@ -50,6 +50,13 @@ Status: accepted by user direction.
 - PNG, JPEG, GIF, and WebP images go to the model directly. `hermes chat` only takes one `--image`, so image turns run through a small launcher that adds Waypoint's images to the list Hermes already passes to the model (`_collect_query_images`). If a Hermes update renames that function, image turns fail loudly instead of silently dropping images. Turns without images run plain `hermes chat`.
 - Other files are listed in the message by local path, and the CEO opens them with its file tools. They are served back to the browser only as downloads.
 
+## Board
+
+- The board is the organization's leadership: seats the user appoints with the Board member setting on the seat. Membership is Waypoint data (`board/members.json`), not a Hermes profile setting.
+- A board meeting starts from a topic the user proposes on the Board page, or one the CEO raises with the bridge tool `convene_board`. Each member speaks in turn, then each may respond once after hearing the others or pass, and then the CEO, as chair, gives the board's answer.
+- Members only discuss. The CEO's closing turn runs with the bridge skill and creates the work the meeting decided on: tasks, a project, or a mission. Every meeting and its full transcript are kept under `board/meetings`.
+- One meeting runs at a time. A meeting cut short by a restart shows as interrupted and is not resumed.
+
 ## Product and UI scope
 
 - Eventual desktop packaging target is Electron.
