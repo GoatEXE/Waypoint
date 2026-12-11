@@ -13,6 +13,7 @@ export function PodDialog() {
   const [purpose, setPurpose] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [durable, setDurable] = useState(false);
+  const [leadPick, setLeadPick] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -25,11 +26,12 @@ export function PodDialog() {
 
   const toggle = (id: string) => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]));
   const ready = /^[a-z][a-z0-9-]{1,14}$/.test(name) && picked.length > 0;
+  const lead = picked.includes(leadPick) ? leadPick : picked[0] || '';
   const submit = async () => {
     if (!ready || busy) return;
     setBusy(true); setError('');
     try {
-      const pod = await api.createPod({ name, purpose: purpose.trim(), seats: picked, durable });
+      const pod = await api.createPod({ name, purpose: purpose.trim(), seats: picked, durable, ...(picked.length > 1 ? { lead } : {}) });
       await loadPods();
       closeModal();
       flash(`Started pod ${pod.name}`);
@@ -60,6 +62,14 @@ export function PodDialog() {
             ))}</div>
             : <span style={{ fontSize: 12, color: 'var(--faint)' }}>Hire a seat first.</span>}
         </div>
+        {picked.length > 1 && (
+          <label className="field"><span className="field-label">Lead</span>
+            <select className="input mono" value={lead} disabled={busy} onChange={e => setLeadPick(e.target.value)}>
+              {picked.map(id => <option key={id} value={id}>{id}</option>)}
+            </select>
+            <span style={{ fontSize: 11.5, color: 'var(--faint)' }}>Gets the pod's work, splits it among the others, and hands in one result.</span>
+          </label>
+        )}
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
           <input type="checkbox" checked={durable} disabled={busy} onChange={e => setDurable(e.target.checked)} />
           Durable (keep it after its work is done)

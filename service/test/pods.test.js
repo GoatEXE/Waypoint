@@ -67,3 +67,53 @@ test('a pod is a board plus seat clones with a roster; closing it reviews learni
   assert.deepEqual(calls.filter((call) => call[1] === 'delete').map((call) => call.at(-1)), ['web-builder', 'web-reviewer']);
   await assert.rejects(pods.decide('web', closed.learning.items[0].id, { decision: 'drop' }), /already decided/);
 });
+
+async function leadPods() {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'waypoint-pod-lead-'));
+  const rosters = [];
+  const hermes = fakeHermes({
+    runner: async (_command, args) => ({ code: 0, stdout: args.includes('get') ? '- waypoint-seat\n' : '' }),
+    execPython: async (script, input) => {
+      const body = JSON.parse(input);
+      if (script === SNAPSHOT_SCRIPT) return { stdout: '{}' };
+      if (body.skill) rosters.push(body.skill);
+      return { stdout: '{"ok":true}' };
+    },
+  });
+  const orgSeats = { list: async () => ({ seats: [{ id: 'builder', description: 'Builds' }, { id: 'reviewer', description: 'Reviews' }, { id: 'writer', description: 'Writes' }] }) };
+  return { pods: new Pods({ config: { dataDir, dryRun: false }, hermes, board: {}, orgSeats }), rosters };
+}
+
+test('a multi-seat pod has a lead: the one named, or else the first seat', async () => {
+  const { pods, rosters } = await leadPods();
+  assert.equal((await pods.create({ name: 'solo', seats: ['builder'] })).lead, null);
+  assert.doesNotMatch(rosters.at(-1), /leads this pod/);
+  assert.equal((await pods.create({ name: 'web', seats: ['builder', 'reviewer'] })).lead, 'web-builder');
+  assert.match(rosters.at(-1), /- web-builder \(lead\): Builds/);
+  assert.match(rosters.at(-1), /web-builder leads this pod and owns its result/);
+  assert.equal((await pods.create({ name: 'docs', seats: ['builder', 'writer'], lead: 'writer' })).lead, 'docs-writer');
+  assert.equal((await pods.create({ name: 'ops', seats: ['builder', 'writer'], lead: 'ops-writer' })).lead, 'ops-writer');
+  await assert.rejects(pods.create({ name: 'qa', seats: ['builder', 'writer'], lead: 'reviewer' }), /lead must be one of/);
+});
+
+test('the lead can be changed or cleared, and the roster follows', async () => {
+  const { pods, rosters } = await leadPods();
+  await pods.create({ name: 'web', seats: ['builder', 'reviewer'] });
+  const changed = await pods.setLead('web', { lead: 'reviewer' });
+  assert.equal(changed.lead, 'web-reviewer');
+  assert.match(rosters.at(-1), /- web-reviewer \(lead\)/);
+  assert.equal((await pods.get('web')).lead, 'web-reviewer');
+  const before = rosters.length;
+  await pods.setLead('web', { lead: 'web-reviewer' });
+  assert.equal(rosters.length, before, 'an unchanged lead rewrites nothing');
+  assert.equal((await pods.setLead('web', { lead: null })).lead, null);
+  assert.doesNotMatch(rosters.at(-1), /leads this pod/);
+  await assert.rejects(pods.setLead('web', { lead: 'writer' }), /lead must be one of/);
+  await assert.rejects(pods.setLead('web', { lead: 'x', extra: 1 }), /body must be/);
+});
+
+test('a pod saved before leads existed reads as having none', () => {
+  const pod = { name: 'old', slug: 'pod-old', purpose: '', seats: [{ id: 'old-a', from: 'a', description: 'A' }, { id: 'old-b', from: 'b', description: 'B' }] };
+  assert.doesNotMatch(rosterSkill(pod), /lead/);
+  assert.doesNotMatch(rosterSkill({ ...pod, lead: 'old-gone' }), /leads this pod/);
+});

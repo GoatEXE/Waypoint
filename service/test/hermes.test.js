@@ -595,7 +595,10 @@ test('CEO skill seed describes native seats, the board, and the bridge tools', a
   assert.match(skill, /You do not need the user's approval to create or close a pod\./);
   assert.doesNotMatch(skill, /Ask the user before creating a pod/);
   assert.match(skill, /queue the next step as a child task that starts once the user approves/);
-  assert.ok(skill.includes('create_pod { name, purpose, seats: [seat ids], durable? }'));
+  assert.ok(skill.includes('create_pod { name, purpose, seats: [seat ids], durable?, lead? }'));
+  assert.ok(skill.includes('set_pod_lead { pod, lead }'));
+  assert.match(skill, /Give the pod its work as one task for the lead/);
+  assert.match(skill, /board_meeting { meetingId }/);
   assert.match(skill, /list_tasks \{\} maps refs to board ids/);
   assert.match(skill, /update_mission \{ missionId, status \}/);
   assert.doesNotMatch(skill, /pod_start|run_task|send_message|create_task/, 'no legacy pod or task tools');
