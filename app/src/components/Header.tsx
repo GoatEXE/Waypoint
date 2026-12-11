@@ -8,7 +8,8 @@ import { DryRunBadge } from './DryRunBanner';
 
 interface Crumb { label: string; to: string; mono?: boolean }
 
-const WS: Partial<Record<Route['v'], string>> = { routines: 'Routines', artifacts: 'Artifacts', skills: 'Skills', connectors: 'Connectors', settings: 'Settings', help: 'Help', profile: 'Profile' };
+const WS: Partial<Record<Route['v'], string>> = { routines: 'Routines', artifacts: 'Artifacts', settings: 'Settings', help: 'Help', profile: 'Profile' };
+const ORG: Partial<Record<Route['v'], string>> = { org: 'Organization', board: 'Board', skills: 'Skills', connectors: 'Connectors' };
 
 export function crumbsFor(r: Route, mission: Pick<Mission, 'id' | 'title'> | null, projects: Project[], board: BoardTask[]): Crumb[] {
   const m: Crumb = mission ? { label: mission.title, to: missionPath(mission.id) } : { label: 'Workspace', to: '/missions' };
@@ -24,7 +25,9 @@ export function crumbsFor(r: Route, mission: Pick<Mission, 'id' | 'title'> | nul
     case 'seat': return [{ label: 'Organization', to: '/org' }, { label: r.id!, to: '/seats/' + r.id, mono: true }];
     case 'pod': return [{ label: 'Pods', to: '/pods/' + r.id }, { label: r.id!, to: '/pods/' + r.id, mono: true }];
     case 'inbox': return [{ label: 'Workspace', to: '/inbox' }, { label: 'Inbox', to: '/inbox' }];
-    default: return WS[r.v] ? [{ label: 'Workspace', to: '/inbox' }, { label: WS[r.v]!, to: '/' + r.v }] : [m];
+    case 'board': return [{ label: 'Org', to: '/org' }, { label: 'Board', to: '/board' }, ...(r.id ? [{ label: 'Meeting', to: '/board/' + r.id }] : [])];
+    default:
+      if (ORG[r.v]) return [{ label: 'Org', to: '/org' }, { label: ORG[r.v]!, to: '/' + r.v }]; return WS[r.v] ? [{ label: 'Workspace', to: '/inbox' }, { label: WS[r.v]!, to: '/' + r.v }] : [m];
   }
 }
 

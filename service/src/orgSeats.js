@@ -117,6 +117,7 @@ export class OrgSeats {
     this.config = config;
     this.hermes = hermes;
     this.excluded = async () => new Set();
+    this.board = null;
     this.seatsRead = null;
   }
 
@@ -139,8 +140,9 @@ export class OrgSeats {
   }
 
   async list() {
-    const [seats, excluded] = await Promise.all([this.readSeats(), this.excluded()]);
-    return { seats: seats.filter((seat) => !excluded.has(seat.id)) };
+    const [seats, excluded, members] = await Promise.all([this.readSeats(), this.excluded(), this.board ? this.board.memberIds() : []]);
+    const board = new Set(members);
+    return { seats: seats.filter((seat) => !excluded.has(seat.id)).map((seat) => ({ ...seat, board: board.has(seat.id) })) };
   }
 
   async #readSeats() {
@@ -165,14 +167,15 @@ export class OrgSeats {
   async profile(id) {
     const [files, seats] = await Promise.all([this.#profile(id), this.list()]);
     const seat = seats.seats.find((item) => item.id === id);
-    return { id, description: seat?.description || '', soul: files.soul, memory: files.memory, user: files.user, model: files.model };
+    return { id, description: seat?.description || '', board: Boolean(seat?.board), soul: files.soul, memory: files.memory, user: files.user, model: files.model };
   }
 
   async updateProfile(id, input = {}) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw badRequest('body must be an object');
-    const extra = Object.keys(input).filter((key) => !['description', 'soul', 'memory', 'user', 'model'].includes(key));
+    const extra = Object.keys(input).filter((key) => !['description', 'soul', 'memory', 'user', 'model', 'board'].includes(key));
     if (extra.length) throw badRequest('unsupported seat fields', { fields: extra.slice(0, 10) });
     if (!SEAT_ID_RE.test(String(id || ''))) throw badRequest('seat must be a seat id');
+    if ('board' in input && typeof input.board !== 'boolean') throw badRequest('board must be true or false');
     const write = {};
     for (const key of ['soul', 'memory', 'user']) {
       if (!(key in input)) continue;
@@ -194,6 +197,10 @@ export class OrgSeats {
       await this.#hermes(['-p', id, 'config', 'set', 'model.api_mode', SEAT_PROVIDERS[provider]]);
     }
     if (Object.keys(write).length) await this.#profile(id, write);
+    if ('board' in input && this.board) {
+      if (!(await this.list()).seats.some((seat) => seat.id === id)) throw notFound('seat not found', { seat: id });
+      await this.board.setMember(id, input.board);
+    }
     this.invalidate();
     return this.profile(id);
   }

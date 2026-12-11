@@ -19,7 +19,7 @@ function seats() {
 
 test('a seat profile reads its description, files, and model', async () => {
   const { orgSeats } = seats();
-  assert.deepEqual(await orgSeats.profile('dev'), { id: 'dev', description: 'Builds things', soul: 'soul', memory: '', user: 'u', model: { provider: 'anthropic', default: 'claude-opus-5-5' } });
+  assert.deepEqual(await orgSeats.profile('dev'), { id: 'dev', description: 'Builds things', board: false, soul: 'soul', memory: '', user: 'u', model: { provider: 'anthropic', default: 'claude-opus-5-5' } });
 });
 
 test('seat edits write files, describe the profile, and set the model', async () => {

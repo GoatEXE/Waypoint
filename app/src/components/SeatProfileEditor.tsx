@@ -9,6 +9,7 @@ type Draft = Omit<SeatProfile, 'id'>;
 function changes(saved: Draft, draft: Draft): Partial<Draft> {
   const out: Partial<Draft> = {};
   if (draft.description.trim() !== saved.description) out.description = draft.description.trim();
+  if (Boolean(draft.board) !== Boolean(saved.board)) out.board = Boolean(draft.board);
   if (draft.soul !== saved.soul) out.soul = draft.soul;
   if (draft.memory !== saved.memory) out.memory = draft.memory;
   if (draft.user !== saved.user) out.user = draft.user;
@@ -61,6 +62,10 @@ export function SeatProfileEditor({ id }: { id: string }) {
       <label className="field"><span className="field-label">Description</span>
         <span className="field-hint">What this seat does. The CEO uses it to pick who gets a task.</span>
         <textarea className="input" rows={2} value={draft.description} maxLength={200} disabled={busy} onChange={e => set('description', e.target.value)} />
+      </label>
+      <label className="board-toggle">
+        <input type="checkbox" checked={Boolean(draft.board)} disabled={busy} onChange={e => set('board', e.target.checked)} />
+        <span><span className="field-label">Board member</span><span className="field-hint">Takes part in board meetings, where leadership weighs in on big decisions.</span></span>
       </label>
       <div className="task-field-grid">
         <label className="field"><span className="field-label">Provider</span>

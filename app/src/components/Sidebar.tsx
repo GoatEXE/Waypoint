@@ -20,10 +20,14 @@ const SOON = new Set<View>(['routines', 'artifacts']);
 
 const WORKSPACE: [View & NavIconName, string][] = [
   ['tasks', 'Tasks'],
-  ['org', 'Organization'],
   ['inbox', 'Inbox'],
   ['routines', 'Routines'],
   ['artifacts', 'Artifacts'],
+];
+
+const ORG: [View & NavIconName, string][] = [
+  ['org', 'Organization'],
+  ['board', 'Board'],
   ['skills', 'Skills'],
   ['connectors', 'Connectors'],
 ];
@@ -138,17 +142,19 @@ export function Sidebar() {
       </div>
 
       <div className="sb-scroll">
-        <div className="sb-section">
-          <div className="sb-label sb-label-pad">WORKSPACE</div>
-          {WORKSPACE.map(([v, label]) => (
-            <div key={v} className={'sb-item' + (route.v === v ? ' active' : '') + (SOON.has(v) ? ' soon' : '')} title={SOON.has(v) ? 'Coming soon' : undefined} onClick={() => nav('/' + v)}>
-              <div className="sb-icon"><NavIcon name={v} /></div>
-              <span>{label}</span>
-              {v === 'inbox' && attention > 0 && <span className="sb-count">{attention}</span>}
-              {SOON.has(v) && <span className="soon-tag">Soon</span>}
-            </div>
-          ))}
-        </div>
+        {([['WORKSPACE', WORKSPACE], ['ORG', ORG]] as const).map(([title, items]) => (
+          <div key={title} className="sb-section">
+            <div className="sb-label sb-label-pad">{title}</div>
+            {items.map(([v, label]) => (
+              <div key={v} className={'sb-item' + (route.v === v ? ' active' : '') + (SOON.has(v) ? ' soon' : '')} title={SOON.has(v) ? 'Coming soon' : undefined} onClick={() => nav('/' + v)}>
+                <div className="sb-icon"><NavIcon name={v} /></div>
+                <span>{label}</span>
+                {v === 'inbox' && attention > 0 && <span className="sb-count">{attention}</span>}
+                {SOON.has(v) && <span className="soon-tag">Soon</span>}
+              </div>
+            ))}
+          </div>
+        ))}
 
         <div className="sb-section">
           <div className="sb-label-row"><span className="sb-label">{missions.length > 1 ? 'MISSIONS' : 'MISSION'}</span><AddButton onClick={() => openModal('mission')} /></div>

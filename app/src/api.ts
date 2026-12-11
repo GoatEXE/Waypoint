@@ -210,6 +210,9 @@ export const api = {
   decideLearning: (name: string, id: string, decision: 'apply' | 'drop') => json<Pod>(`/pods/${encodeURIComponent(name)}/learning/${id}`, { method: 'POST', body: JSON.stringify({ decision }) }),
   closePod: (name: string) => json<Pod>(`/pods/${encodeURIComponent(name)}/close`, { method: 'POST', body: '{}' }),
   orgSeats: () => json<{ seats: OrgSeat[] }>('/org/seats'),
+  board: () => json<BoardState>('/board'),
+  boardMeeting: (id: string) => json<BoardMeeting>(`/board/meetings/${encodeURIComponent(id)}`),
+  conveneBoard: (topic: string) => json<BoardMeeting>('/board/meetings', { method: 'POST', body: JSON.stringify({ topic }) }),
   hireSeat: (body: { id: string; description: string; cloneFrom?: string }) => json<{ seat: OrgSeat }>('/org/seats', { method: 'POST', body: JSON.stringify(body) }),
   hermesPortal: () => json<HermesPortalStatus>('/hermes-portal'),
   openHermesPortal: (target: string) => json<HermesPortalStatus & { url: string }>('/hermes-portal', { method: 'POST', body: JSON.stringify({ target }) }),
@@ -305,6 +308,11 @@ export const pendingLearning = (pod: Pod) => (pod.learning?.items || []).filter(
 export interface PodEntry { at: string; kind: 'task' | 'comment' | 'review_requested' | 'completed' | 'blocked'; author: string | null; to?: string | null; text: string; ref: string | null; title: string }
 export interface DevPreview { pr: number; state: 'starting' | 'running' | 'needs-service' | 'failed' | 'stopped'; url: string | null; files: string[]; error: string | null; sha: string | null }
 export interface DevStatus { enabled: boolean; launcher: boolean; repo?: string | null; branch?: string; head?: string; dirty?: boolean; commits: { sha: string; subject: string }[]; behind?: number; canUpdate?: boolean; blockers: string[]; fetchError?: string | null; lastUpdate?: { ok: boolean; at: string; from: string; to: string; error?: string } | null; preview?: DevPreview | null }
-export interface SeatProfile { id: string; description: string; soul: string; memory: string; user: string; model: { provider: string; default: string } }
-export interface OrgSeat { id: string; description: string; model: string; provider: string }
+export interface SeatProfile { id: string; description: string; board?: boolean; soul: string; memory: string; user: string; model: { provider: string; default: string } }
+export interface OrgSeat { id: string; description: string; model: string; provider: string; board?: boolean }
+export type BoardMeetingStatus = 'running' | 'done' | 'failed' | 'interrupted';
+export interface BoardMessage { role: 'user' | 'seat' | 'ceo'; seat?: string; round?: number; text: string; at: string; pass?: boolean; failed?: boolean; error?: string; items?: ActivityItem[] }
+export interface BoardMeetingSummary { id: string; topic: string; status: BoardMeetingStatus; startedBy: 'user' | 'ceo'; members: string[]; createdAt: string; updatedAt: string; outcome: string }
+export interface BoardMeeting extends Omit<BoardMeetingSummary, 'outcome'> { messages: BoardMessage[]; error?: string; live: { speaker: string; round: number; startedAt: string; items: ActivityItem[] } | null }
+export interface BoardState { members: string[]; meetings: BoardMeetingSummary[]; current: string | null }
 export interface HermesPortalStatus { open: boolean; target: string | null; url: string | null; openedAt: string | null }

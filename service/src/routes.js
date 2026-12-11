@@ -53,9 +53,15 @@ function createJsonHandler(logger, dispatch) {
   };
 }
 
-async function route(request, url, { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, projectSync, devMode, logger }) {
+async function route(request, url, { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger }) {
   const { pathname } = url;
   const method = request.method;
+  if (boardroom && pathname.startsWith('/board')) {
+    if (method === 'GET' && pathname === '/board') return { body: await boardroom.describe() };
+    if (method === 'POST' && pathname === '/board/meetings') return { status: 202, body: await boardroom.convene(await readBody(request), 'user') };
+    const meetingMatch = pathname.match(/^\/board\/meetings\/([^/]+)$/);
+    if (method === 'GET' && meetingMatch) return { body: await boardroom.meeting(decodeRouteParam(meetingMatch[1])) };
+  }
   const feedbackMatch = pathname.match(/^\/seats\/([^/]+)\/feedback$/);
   if (feedbackMatch && seatFeedback) {
     const seat = decodeRouteParam(feedbackMatch[1]);
@@ -210,14 +216,14 @@ async function route(request, url, { config, store, organization, users, profile
   return NOT_FOUND;
 }
 
-async function bridgeTool(request, { config, store, hermes, github, board, pods, projectSync }) {
+async function bridgeTool(request, { config, store, hermes, github, board, pods, boardroom, projectSync }) {
   const body = await readBody(request);
   const tool = String(body.tool || '');
   const args = body.args || {};
   if (!bearerMatches(request.headers.authorization, config.bridge.token)) throw forbidden('Waypoint bridge token is required');
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw badRequest('args must be an object');
   let result;
-  try { result = await ceoControlTool(tool, args, { config, store, github, board, pods, projectSync }); }
+  try { result = await ceoControlTool(tool, args, { config, store, github, board, pods, boardroom, projectSync }); }
   catch (error) {
     if (tool !== 'health') hermes.recordCeoAction?.(tool, String(error.message || 'failed'), 'error');
     throw error;
@@ -226,8 +232,14 @@ async function bridgeTool(request, { config, store, hermes, github, board, pods,
   return result;
 }
 
-async function ceoControlTool(tool, args, { config, store, github, board, pods, projectSync }) {
+async function ceoControlTool(tool, args, { config, store, github, board, pods, boardroom, projectSync }) {
   if (tool === 'health') return { ok: true, service: config.serviceName };
+  if (tool === 'list_board' && boardroom) { assertFields(args, []); return boardroom.describe(); }
+  if (tool === 'convene_board' && boardroom) {
+    const meeting = await boardroom.convene(args, 'ceo');
+    return { meetingId: meeting.id, members: meeting.members, status: meeting.status };
+  }
+  if (tool === 'board_meeting' && boardroom) { assertFields(args, ['meetingId']); return boardroom.meeting(String(args.meetingId || '')); }
   if (tool === 'list_pods') { assertFields(args, []); return pods.list(); }
   if (tool === 'create_pod') return pods.create(args);
   if (tool === 'close_pod') { assertFields(args, ['pod']); return pods.close(String(args.pod || '')); }
@@ -306,6 +318,7 @@ function actionSummary(tool, args = {}, result = {}) {
   if (tool === 'list_missions') return `${result.missions?.length ?? 0} missions`;
   if (tool === 'list_tasks') return `${result.tasks?.length ?? 0} tasks`;
   if (tool === 'create_pod' || tool === 'close_pod') return value(result.name);
+  if (tool === 'convene_board') return value(args.topic);
   return '';
 }
 
