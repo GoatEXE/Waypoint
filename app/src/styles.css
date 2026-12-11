@@ -525,6 +525,10 @@ textarea.input { resize: vertical; line-height: 1.5; }
 [data-status="review"], [data-tile="review"] { --st: oklch(0.74 0.13 300); }
 [data-tile="done"] { --st: oklch(0.74 0.14 155); }
 [data-status="archived"] { --st: oklch(0.62 0.01 260); }
+.pod-lead-tag { font: 500 10.5px/1 var(--sans, inherit); letter-spacing: .02em; color: var(--acc); padding: 2px 6px; border: 1px solid color-mix(in oklch, var(--acc) 40%, var(--border)); border-radius: 999px; }
+.pod-led-by { font-size: 13px; color: var(--muted); }
+.pod-lead-pick { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
+.pod-lead-pick .input { flex: 1; min-width: 0; padding: 6px 9px; font-size: 12.5px; }
 .board-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .board-toggle input { margin-top: 3px; accent-color: var(--acc); }
 .board-toggle > span { display: flex; flex-direction: column; gap: 2px; }

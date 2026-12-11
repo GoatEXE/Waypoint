@@ -16,12 +16,13 @@ function formatTime(iso: string): string {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-function Entry({ entry }: { entry: PodEntry }) {
+function Entry({ entry, lead }: { entry: PodEntry; lead: string | null }) {
   const nav = useNavigate();
   return (
     <div className="stack" style={{ gap: 6, padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 10, background: entry.kind === 'task' ? 'var(--surface-2)' : 'var(--surface)' }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap', fontSize: 12 }}>
         <span className="mono" style={{ color: 'var(--text)' }}>{entry.author || 'someone'}</span>
+        {lead && entry.author === lead && <span className="pod-lead-tag">Lead</span>}
         <span style={{ color: 'var(--muted)' }}>{ENTRY_VERB[entry.kind]}{entry.kind === 'task' && entry.to ? <> <span className="mono" style={{ color: 'var(--text)' }}>{entry.to}</span></> : null}</span>
         {entry.ref && <button type="button" className="ref-link" onClick={() => nav('/tasks/' + encodeURIComponent(entry.ref!))}>{entry.ref}</button>}
         <span className="ellipsis" style={{ color: 'var(--faint)', flex: 1, minWidth: 0 }}>{entry.title}</span>
@@ -57,6 +58,13 @@ export function PodView({ name }: { name: string }) {
   if (!pod) return <div className="page" style={{ maxWidth: 920, gap: 12 }}><div className="eyebrow">POD</div><h1 className="h1 mono">{name}</h1><p className="lede" role="status">Loading pod…</p></div>;
 
   const active = pod.status === 'active';
+  const lead = pod.lead && pod.seats.some(seat => seat.id === pod.lead) ? pod.lead : null;
+  const changeLead = async (next: string) => {
+    setBusy(true);
+    try { const saved = await api.setPodLead(pod.name, next || null); setPod(current => (current ? { ...current, ...saved } : current)); flash(next ? `${next} now leads ${pod.name}` : `${pod.name} has no lead`); }
+    catch (e) { flash(errorText(e)); }
+    finally { setBusy(false); }
+  };
   const close = async () => {
     setBusy(true);
     try { await api.closePod(pod.name); await Promise.all([loadPods(), loadBoard(), load()]); flash(`Closed pod ${pod.name}`); setConfirmClose(false); }
@@ -71,6 +79,7 @@ export function PodView({ name }: { name: string }) {
           <div className="eyebrow-row"><span>POD</span><span className="sep">·</span><span>{pod.durable ? 'DURABLE' : 'TEMPORARY'}</span><span className="sep">·</span><span>{active ? 'ACTIVE' : 'CLOSED'}</span></div>
           <h1 className="h1 mono">{pod.name}</h1>
           {pod.purpose && <p className="lede" style={{ margin: 0 }}>{pod.purpose}</p>}
+          {lead && <div className="pod-led-by">Led by <span className="mono">{lead}</span></div>}
         </div>
         {active && <div style={{ marginLeft: 'auto', display: 'flex', gap: 10 }}>
           <button className="btn lg btn-ghost" disabled={busy} onClick={() => setConfirmClose(true)}>Close pod</button>
@@ -95,7 +104,7 @@ export function PodView({ name }: { name: string }) {
           <div className="section-title">Conversation</div>
           {entries === null && <div className="empty" role="status">Loading…</div>}
           {entries?.length === 0 && <div className="empty">{active ? 'No work yet. Give the pod a task, and the seats talk through it here.' : 'This pod is closed.'}</div>}
-          {entries?.map((entry, i) => <Entry key={i} entry={entry} />)}
+          {entries?.map((entry, i) => <Entry key={i} entry={entry} lead={lead} />)}
         </section>
         </div>
 
@@ -103,12 +112,20 @@ export function PodView({ name }: { name: string }) {
           <section className="stack" style={{ gap: 8 }}>
             <div className="section-title">Roster</div>
             {pod.seats.map(seat => (
-              <div key={seat.id} className="stack" style={{ gap: 2, padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 8 }}>
-                <span className="mono" style={{ fontSize: 12.5, color: 'var(--text)' }}>{seat.id}</span>
+              <div key={seat.id} className="stack" style={{ gap: 2, padding: '8px 10px', border: '1px solid ' + (seat.id === lead ? 'var(--border-4)' : 'var(--border)'), borderRadius: 8 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="mono" style={{ fontSize: 12.5, color: 'var(--text)' }}>{seat.id}</span>{seat.id === lead && <span className="pod-lead-tag">Lead</span>}</span>
                 <span style={{ fontSize: 12, color: 'var(--muted)' }}>{seat.description || seat.from}</span>
                 <span style={{ fontSize: 11.5, color: 'var(--faint)' }}>cloned from {seat.from}</span>
               </div>
             ))}
+            {active && pod.seats.length > 1 && (
+              <label className="pod-lead-pick"><span>Lead</span>
+                <select className="input mono" value={lead || ''} disabled={busy} onChange={e => void changeLead(e.target.value)}>
+                  <option value="">No lead</option>
+                  {pod.seats.map(seat => <option key={seat.id} value={seat.id}>{seat.id}</option>)}
+                </select>
+              </label>
+            )}
           </section>
           <section className="stack" style={{ gap: 8 }}>
             <div className="section-title">Tasks</div>
@@ -124,7 +141,7 @@ export function PodView({ name }: { name: string }) {
         </div>
       </div>
 
-      {creating && <NewTaskDialog tasks={pod.tasks} board={pod.slug}
+      {creating && <NewTaskDialog tasks={pod.tasks} board={pod.slug} initial={lead ? { assignee: lead } : undefined}
         seats={pod.seats.map(seat => ({ id: seat.id, description: seat.description, model: '', provider: '' }))}
         onClose={() => setCreating(false)}
         onCreated={async task => { setCreating(false); flash(`Added ${taskLabel(task)} to the pod board`); await Promise.all([loadBoard(), load()]); }} />}

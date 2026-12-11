@@ -177,6 +177,7 @@ async function route(request, url, { config, store, organization, users, profile
   if (method === 'POST' && pathname === '/pods') return { status: 201, body: await pods.create(await readBody(request)) };
   match = pathname.match(/^\/pods\/([^/]+)$/);
   if (method === 'GET' && match) return { body: await pods.show(decodeRouteParam(match[1])) };
+  if (method === 'PATCH' && match) return { body: await pods.setLead(decodeRouteParam(match[1]), await readBody(request)) };
   match = pathname.match(/^\/pods\/([^/]+)\/conversation$/);
   if (method === 'GET' && match) return { body: await pods.conversation(decodeRouteParam(match[1])) };
   match = pathname.match(/^\/pods\/([^/]+)\/close$/);
@@ -243,6 +244,7 @@ async function ceoControlTool(tool, args, { config, store, github, board, pods, 
   if (tool === 'list_pods') { assertFields(args, []); return pods.list(); }
   if (tool === 'create_pod') return pods.create(args);
   if (tool === 'close_pod') { assertFields(args, ['pod']); return pods.close(String(args.pod || '')); }
+  if (tool === 'set_pod_lead') { assertFields(args, ['pod', 'lead']); return pods.setLead(String(args.pod || ''), { lead: args.lead ?? null }); }
   if (tool === 'list_tasks') {
     assertFields(args, []);
     const { tasks } = await board.list();
@@ -318,6 +320,7 @@ function actionSummary(tool, args = {}, result = {}) {
   if (tool === 'list_missions') return `${result.missions?.length ?? 0} missions`;
   if (tool === 'list_tasks') return `${result.tasks?.length ?? 0} tasks`;
   if (tool === 'create_pod' || tool === 'close_pod') return value(result.name);
+  if (tool === 'set_pod_lead') return `${value(result.name)} ${value(result.lead || 'no lead')}`;
   if (tool === 'convene_board') return value(args.topic);
   return '';
 }
