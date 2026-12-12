@@ -5,8 +5,8 @@ import path from 'node:path';
 import { parse } from 'yaml';
 
 const version = JSON.parse(await readFile('package.json', 'utf8')).version;
-if (!/^\d+\.\d+\.\d+$/.test(version) || (process.argv[2] && process.argv[2] !== 'v' + version)) {
-  throw new Error('Expected stable tag v' + version);
+if (!/^\d+\.\d+\.\d+(?:-beta\.\d+)?$/.test(version) || (process.argv[2] && process.argv[2] !== 'v' + version)) {
+  throw new Error('Expected matching stable or beta tag v' + version);
 }
 if (process.argv.includes('--tag-only')) process.exit(0);
 const formats = {
@@ -18,6 +18,11 @@ const [manifest, ...extensions] = formats[process.platform];
 const metadata = parse(await readFile(path.join('release', manifest), 'utf8'));
 if (metadata.version !== version || !metadata.files?.length) throw new Error('Missing or incorrect update metadata');
 const files = new Set([manifest]);
+if (version.includes('-beta.')) {
+  const betaManifest = manifest.replace('latest', 'beta');
+  await writeFile(path.join('release', betaManifest), await readFile(path.join('release', manifest)));
+  files.add(betaManifest);
+}
 for (const file of metadata.files) {
   if (!/^[\w.-]+$/.test(file.url) || !file.url.startsWith('Waypoint-' + version + '-')) throw new Error('Unexpected artifact name');
   const name = path.join('release', file.url);

@@ -23,7 +23,7 @@
     "typescript": "^5.9.3",
     "yaml": "^2.9.1"
   },
-  "version": "0.1.0",
+  "version": "0.1.1-beta.1",
   "productName": "Waypoint",
   "description": "Waypoint desktop workspace for Hermes",
   "main": "desktop/dist/main.js",

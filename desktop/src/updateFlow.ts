@@ -38,6 +38,14 @@ export class UpdateFlow {
 
   stop() { this.stopped = true; }
 
+  get canReset() { return !this.busy && !this.stopped && this.phase !== 'installing'; }
+
+  reset() {
+    if (!this.canReset) throw new Error('Finish the current update operation first.');
+    this.version = '';
+    this.set('idle');
+  }
+
   async run(manual: boolean) {
     if (this.stopped || this.busy || this.phase === 'installing' || (!manual && this.phase !== 'idle')) return;
     this.busy = true;
@@ -74,6 +82,7 @@ export class UpdateFlow {
       if (manual || !checking) await this.ask(unpublished ? 'unpublished' : 'failed', '');
     } finally {
       this.busy = false;
+      if (!this.stopped) this.changed();
     }
   }
 }

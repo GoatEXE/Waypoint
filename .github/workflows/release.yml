@@ -85,6 +85,7 @@ jobs:
           path: |
             release/Waypoint-*
             release/latest*.yml
+            release/beta*.yml
             release/SHA256SUMS-*.txt
   draft:
     needs: build
@@ -103,4 +104,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum --check SHA256SUMS-*.txt
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "Waypoint $GITHUB_REF_NAME" ./*
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-beta.* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft "${flags[@]}" --generate-notes --title "Waypoint $GITHUB_REF_NAME" ./*

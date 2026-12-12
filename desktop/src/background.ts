@@ -1,22 +1,30 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 
+export type Channel = 'stable' | 'beta';
 export interface Preferences {
+  channel?: Channel;
   background: boolean;
   minimize: boolean;
   notifications: boolean;
 }
 
 export function readPreferences(file: string, platform = process.platform): Preferences {
-  const defaults = { background: platform !== 'linux', minimize: false, notifications: false };
+  const defaults: Preferences = { background: platform !== 'linux', minimize: false, notifications: false };
   try {
     const saved = JSON.parse(readFileSync(file, 'utf8'));
-    for (const key of Object.keys(defaults) as (keyof Preferences)[]) {
+    for (const key of ['background', 'minimize', 'notifications'] as const) {
       if (typeof saved?.[key] === 'boolean') defaults[key] = saved[key];
     }
+    if (saved?.channel === 'stable' || saved?.channel === 'beta') defaults.channel = saved.channel;
+    else if (saved?.channel !== undefined) defaults.channel = 'stable';
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Could not load desktop preferences.');
   }
   return defaults;
+}
+
+export function initialChannel(version: string, saved?: Channel): Channel {
+  return saved ?? (/-beta\.\d+$/.test(version) ? 'beta' : 'stable');
 }
 
 export function savePreferences(file: string, value: Preferences) {

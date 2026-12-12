@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { findHermes, readRuntime } from './hermesSetup';
 import { changeRuntime } from './changeRuntime';
+import { initialChannel } from './background';
 import { icon, installDesktop } from './tray';
 import path from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -247,11 +248,15 @@ async function run() {
   const menu = Menu.getApplicationMenu()!;
   const background = menu.getMenuItemById('background')!;
   if (workspace.imported && !background.checked) throw new Error('Background preference did not persist');
+  const initial = initialChannel(app.getVersion());
+  const other = initial === 'beta' ? 'stable' : 'beta';
+  if (desktop.settings().channel !== (workspace.imported ? other : initial)) throw new Error('Unexpected update channel');
   if (!workspace.imported) {
     await win.webContents.executeJavaScript(`(async () => {
       const bridge = window.waypointDesktop;
       if (!(await bridge.apply('unknown')).error) throw new Error('Unexpected desktop option accepted');
       await bridge.apply('background');
+      await bridge.apply('${other}');
     })()`);
   } else {
     await win.loadURL(home + 'settings');
@@ -266,9 +271,15 @@ async function run() {
       };
       const toggle = () => get('Keep running when window closes');
       await wait(() => get('Live mode')?.disabled && toggle()?.getAttribute('aria-checked') === 'true');
+      const channel = document.querySelector('select[aria-label="Update channel"]');
+      if (channel?.value !== '${other}') throw new Error('Saved channel was not restored');
+      channel.value = '${initial}';
+      channel.dispatchEvent(new Event('change', { bubbles: true }));
+      await wait(() => !channel.disabled && channel.value === '${initial}');
       toggle().click();
       await wait(() => !toggle().disabled && toggle().getAttribute('aria-checked') === 'false');
     })()`);
+    if (desktop.settings().channel !== initial) throw new Error('Channel change did not reach updater');
     if (desktop.hideOnClose()) throw new Error('Desktop settings failed to disable background mode');
     Menu.getApplicationMenu()!.getMenuItemById('background')!.click();
     console.log('Desktop settings and native preferences passed');

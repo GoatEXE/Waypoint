@@ -64,6 +64,23 @@ test('an interrupted or corrupt download never starts the installer and can be r
   assert.equal(flow.phase, 'installing');
 });
 
+test('channel changes invalidate offers and staged updates, and cannot race checks', async () => {
+  for (const answers of [[false], [true, false]]) {
+    const { flow, source, calls } = setup(answers);
+    const check = flow.run(true);
+    assert.throws(() => flow.reset(), /Finish/);
+    await check;
+    assert.ok(['available', 'ready'].includes(flow.phase));
+    flow.reset();
+    assert.equal(flow.phase, 'idle');
+    assert.equal(flow.version, '');
+    source.checkForUpdates = async () => ({ isUpdateAvailable: false });
+    await flow.run(true);
+    assert.equal(calls.at(-1), 'current');
+    assert.ok(!calls.includes('shutdown'));
+  }
+});
+
 test('concurrent checks coalesce and quitting suppresses pending prompts', async () => {
   const { flow, calls } = setup([true, true]);
   const first = flow.run(false);

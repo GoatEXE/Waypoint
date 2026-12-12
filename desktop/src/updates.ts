@@ -1,20 +1,32 @@
 import { app, BrowserWindow, dialog, shell, type MenuItemConstructorOptions } from 'electron';
 import { autoUpdater, type AppUpdater } from 'electron-updater';
 import { UpdateFlow, type Prompt } from './updateFlow';
+import type { Channel } from './background';
 
 const releases = 'https://github.com/GoatEXE/Waypoint/releases';
 
-export function configureUpdater(source: AppUpdater) {
+export function selectChannel(source: AppUpdater, channel: Channel) {
+  source.channel = channel === 'beta' ? 'beta' : 'latest';
+  source.allowPrerelease = channel === 'beta';
+  source.allowDowngrade = false;
+}
+
+export function configureUpdater(source: AppUpdater, channel: Channel = 'stable') {
   source.autoDownload = false;
   source.autoInstallOnAppQuit = false;
-  source.allowPrerelease = false;
-  source.allowDowngrade = false;
+  selectChannel(source, channel);
+  const supported = source.isUpdateSupported.bind(source);
+  source.isUpdateSupported = info => {
+    const stable = /^\d+\.\d+\.\d+$/.test(info.version);
+    const beta = source.allowPrerelease && /^\d+\.\d+\.\d+-beta\.\d+$/.test(info.version);
+    return (stable || beta) && supported(info);
+  };
   source.disableWebInstaller = true;
   source.logger = null;
   return source;
 }
 
-export function installUpdates(win: BrowserWindow, smoke: boolean, changed: () => void, restart: (install: () => void) => boolean) {
+export function installUpdates(win: BrowserWindow, smoke: boolean, changed: () => void, restart: (install: () => void) => boolean, channel: Channel) {
   const supported = app.isPackaged && !smoke && (process.platform !== 'linux' || Boolean(process.env.APPIMAGE));
   const browserOnly = process.platform === 'darwin' && String(require('../../package.json').waypointSignedMac) !== 'true';
   let timer: NodeJS.Timeout | undefined;
@@ -26,7 +38,7 @@ export function installUpdates(win: BrowserWindow, smoke: boolean, changed: () =
     if (stopped || win.isDestroyed()) return false;
     const messages = {
       current: 'Waypoint ' + app.getVersion() + ' is up to date.',
-      unpublished: 'No stable release has been published yet.',
+      unpublished: channel === 'beta' ? 'No beta or stable release has been published yet.' : 'No stable release has been published yet.',
       failed: 'Waypoint could not check or download the update.',
       download: 'Waypoint ' + version + ' is available.',
       install: 'Restart to install Waypoint ' + version + '?'
@@ -49,7 +61,7 @@ export function installUpdates(win: BrowserWindow, smoke: boolean, changed: () =
   }
 
   if (supported) {
-    flow = new UpdateFlow(configureUpdater(autoUpdater), async (kind, version) => {
+    flow = new UpdateFlow(configureUpdater(autoUpdater, channel), async (kind, version) => {
       if (!win.isVisible() || win.isMinimized() || !win.isFocused()) {
         if (kind === 'download' || kind === 'install') {
           pending = () => { pending = undefined; void flow?.run(true); };
@@ -81,6 +93,19 @@ export function installUpdates(win: BrowserWindow, smoke: boolean, changed: () =
 
   return {
     menu,
+    get channel() { return channel; },
+    get canChange() { return flow?.canReset ?? true; },
+    setChannel(next: Channel) {
+      if (next === channel) return;
+      if (!this.canChange) throw new Error('Finish the current update operation first.');
+      channel = next;
+      pending = undefined;
+      if (flow) {
+        selectChannel(autoUpdater, channel);
+        flow.reset();
+      }
+      changed();
+    },
     dispose() {
       stopped = true;
       clearTimeout(timer);

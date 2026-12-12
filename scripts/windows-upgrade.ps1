@@ -12,8 +12,9 @@ function Install-WaypointFixture([string]$directory, [string]$expected) {
   $installer = Resolve-Path -LiteralPath "$directory/Waypoint-$expected-win-x64.exe"
   $result = Start-Process -FilePath $installer.Path -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
   if ($result.ExitCode -ne 0) { throw "Installation failed with exit code $($result.ExitCode)" }
-  $actual = (Get-Item -LiteralPath $app).VersionInfo.ProductVersion
-  if ($actual -ne $expected -and $actual -ne "$expected.0") { throw "Expected $expected but found $actual" }
+  $archive = Join-Path (Split-Path $app) 'resources\app.asar'
+  $actual = node -e "console.log(JSON.parse(require('@electron/asar').extractFile(process.argv[1], 'package.json')).version)" $archive
+  if ($actual -ne $expected) { throw "Expected $expected but found $actual" }
   Write-Output "Installed Waypoint $actual"
 }
 npx --no-install electron-builder --win --x64 --publish never --config.extraMetadata.version=0.0.1 --config.directories.output=baseline

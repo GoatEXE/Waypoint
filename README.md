@@ -57,7 +57,9 @@ The tray shows CEO status and task and inbox counts. Under **Desktop options**, 
 
 ## Desktop updates
 
-Packaged Windows, macOS and Linux AppImage builds check stable GitHub releases 30 seconds after startup and every six hours while idle. Use **Check for Updates** in the Waypoint or tray menu for a manual check. A hidden window defers the update prompt until you return.
+Choose **Settings → Desktop → Update channel**. Stable offers only stable releases. Beta offers both beta and stable releases. On first launch, a beta installer defaults to Beta and a stable installer defaults to Stable. Waypoint remembers the channel across restarts and upgrades. Switching back to Stable clears any beta offer and keeps your current version until a newer stable release is available.
+
+Packaged Windows, macOS and Linux AppImage builds check GitHub releases 30 seconds after startup and every six hours while idle. Use **Check for Updates** in the Waypoint or tray menu for a manual check. A hidden window defers the update prompt until you return.
 
 Choose **Download** to stage an update. The app verifies the package against its release checksum. **Later** leaves the update in the menu for this session. **Restart and install** stops the service and its managed gateway before running the installer. Save work first. A normal quit does not install an update.
 

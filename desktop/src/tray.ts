@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, Menu, nativeImage, Notification, Tray, type MenuItemConstructorOptions as Item } from 'electron';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { activity, newAttention, readPreferences, savePreferences, type Activity, type Pod, type Preferences, type Task } from './background';
+import { activity, initialChannel, newAttention, readPreferences, savePreferences, type Activity, type Pod, type Preferences, type Task } from './background';
 import { control } from './protocol';
 import { installUpdates } from './updates';
 
@@ -19,7 +19,13 @@ export function installDesktop(win: BrowserWindow, socket: string, data: string,
   let last: Activity | undefined;
   let state = 'Waypoint is starting';
   let counts = '';
-  const updates = installUpdates(win, smoke, updateMenus, restart);
+  const channel = initialChannel(app.getVersion(), prefs.channel);
+  if (!prefs.channel) {
+    prefs.channel = channel;
+    try { savePreferences(file, prefs); }
+    catch { console.warn('Could not save the default update channel.'); }
+  }
+  const updates = installUpdates(win, smoke, updateMenus, restart, channel);
 
   function show() {
     if (stopped || win.isDestroyed()) return;
@@ -33,7 +39,7 @@ export function installDesktop(win: BrowserWindow, socket: string, data: string,
     if (!stopped && !win.isDestroyed()) win.webContents.send('waypoint:navigate', route);
   }
 
-  function toggle(key: keyof Preferences, label: string, enabled = true): Item {
+  function toggle(key: Exclude<keyof Preferences, 'channel'>, label: string, enabled = true): Item {
     return {
       id: key, label, type: 'checkbox', checked: enabled && prefs[key], enabled,
       click: item => {
@@ -157,9 +163,17 @@ export function installDesktop(win: BrowserWindow, socket: string, data: string,
       const options = ['background', 'minimize', 'notifications', 'login'].map(id => menu?.getMenuItemById(id))
         .flatMap(item => item ? [{ id: item.id, label: item.label, enabled: item.enabled, checked: item.checked }] : []);
       const update = menu?.getMenuItemById('updates');
-      return { options, update: update && { enabled: update.enabled, label: update.label } };
+      return { options, channel: updates.channel, canChange: updates.canChange, update: update && { enabled: update.enabled, label: update.label } };
     },
     apply(id: string) {
+      if (id === 'stable' || id === 'beta') {
+        if (!updates.canChange) throw new Error('Finish the current update operation first.');
+        const next = { ...prefs, channel: id } as Preferences;
+        savePreferences(file, next);
+        prefs = next;
+        updates.setChannel(id);
+        return;
+      }
       if (!['background', 'minimize', 'notifications', 'login', 'updates'].includes(id)) throw new Error('Unknown desktop option.');
       const item = Menu.getApplicationMenu()?.getMenuItemById(id);
       if (!item?.enabled || (smoke && id === 'updates')) throw new Error('Option unavailable.');

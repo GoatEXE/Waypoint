@@ -3,7 +3,22 @@ import { test } from 'node:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { activity, newAttention, readPreferences, savePreferences } from '../dist/background.js';
+import { activity, initialChannel, newAttention, readPreferences, savePreferences } from '../dist/background.js';
+
+test('installer defaults respect explicit channel choices across upgrades', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wp-channel-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'desktop.json');
+  assert.equal(initialChannel('1.0.0'), 'stable');
+  assert.equal(initialChannel('1.0.0-beta.3'), 'beta');
+  assert.equal(initialChannel('1.0.0-alpha.1'), 'stable');
+  for (const channel of ['stable', 'beta']) {
+    savePreferences(file, { ...readPreferences(file), channel });
+    for (const version of ['1.0.0-beta.3', '1.0.0']) assert.equal(initialChannel(version, readPreferences(file).channel), channel);
+  }
+  await writeFile(file, '{"channel":"invalid"}');
+  assert.equal(readPreferences(file).channel, 'stable');
+});
 
 test('desktop defaults depend on tray availability and notifications are opt-in', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'wp-options-'));

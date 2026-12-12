@@ -3,6 +3,7 @@ import { useStore } from '../store';
 
 type Option = { id: string; label: string; enabled: boolean; checked: boolean };
 type Snapshot = {
+  channel: 'stable' | 'beta'; canChange: boolean;
   version: string; bin?: string; liveLocked: boolean; hermesLocked: boolean;
   options: Option[]; update?: Pick<Option, 'label' | 'enabled'>;
 };
@@ -70,6 +71,14 @@ export function DesktopSettings({ setup = false }: { setup?: boolean }) {
       <span style={{ color: 'var(--muted)', flex: 1 }}>v{info.version}</span>
       {info.update && <button type="button" className="btn btn-ghost sm" disabled={!!busy || !info.update.enabled} onClick={() => void apply('updates')}>{info.update.label}</button>}
     </div>
+    <label style={{ ...row, justifyContent: 'space-between' }}>
+      Update channel
+      <select className="input" style={{ width: 'auto' }} aria-label="Update channel" value={info.channel} disabled={!!busy || !info.canChange} onChange={event => void apply(event.target.value)}>
+        <option value="stable">Stable</option>
+        <option value="beta">Beta</option>
+      </select>
+    </label>
+    <div style={{ color: 'var(--muted)' }}>{info.channel === 'beta' ? 'Receive beta and stable releases. Beta versions may have bugs.' : 'Receive stable releases only. Switching channels keeps your current version installed.'}</div>
     {options.map(option => <div key={option.id} style={{ ...row, justifyContent: 'space-between' }}>
       <span>{option.label}</span>
       <button type="button" className={'switch' + (option.checked ? '' : ' off')} role="switch" aria-label={option.label} aria-checked={option.checked} disabled={!!busy || !option.enabled} onClick={() => void apply(option.id)}><div /></button>
