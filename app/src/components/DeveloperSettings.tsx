@@ -34,7 +34,7 @@ export function DeveloperSettings() {
     try {
       const { requestedAt } = await api.requestUpdate();
       const next = await waitForRestart(requestedAt);
-      if (!next) { setError('Waypoint did not come back within four minutes. Check the terminal running npm start.'); return; }
+      if (!next) { setError('Waypoint did not come back within four minutes. Check the terminal running npm run dev:web.'); return; }
       if (next.lastUpdate && !next.lastUpdate.ok) { setStatus(next); setError(`Update failed: ${next.lastUpdate.error}`); return; }
       window.location.reload();
     } catch (e) { setError(errorText(e)); }

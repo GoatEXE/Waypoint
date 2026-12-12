@@ -46,7 +46,7 @@ test('developer mode reports new commits on main and requests an update for the 
 });
 
 test('updates are refused off main, with local changes, or without the launcher', async () => {
-  for (const [options, reason] of [[{ branch: 'feature/x' }, /not main/], [{ dirty: ' M app/src/a.tsx' }, /uncommitted/], [{ launcher: '' }, /npm start/], [{ behind: '' }, /up to date/]]) {
+  for (const [options, reason] of [[{ branch: 'feature/x' }, /not main/], [{ dirty: ' M app/src/a.tsx' }, /uncommitted/], [{ launcher: '' }, /npm run dev:web/], [{ behind: '' }, /up to date/]]) {
     const { dev } = await setup(options);
     await dev.setEnabled({ enabled: true });
     await assert.rejects(dev.requestUpdate(), reason);

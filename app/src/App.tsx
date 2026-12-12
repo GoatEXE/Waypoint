@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { parseRoute } from './routes';
 import { useStore } from './store';
 import { Sidebar } from './components/Sidebar';
@@ -61,6 +61,12 @@ function View() {
 }
 
 export function App() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const open = (event: Event) => navigate((event as CustomEvent<string>).detail);
+    window.addEventListener('waypoint:navigate', open);
+    return () => window.removeEventListener('waypoint:navigate', open);
+  }, [navigate]);
   const { state } = useStore();
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);

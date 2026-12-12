@@ -2,9 +2,85 @@
   "name": "waypoint",
   "private": true,
   "scripts": {
-    "start": "node scripts/start.mjs",
+    "start": "npm run build && node scripts/desktop.mjs",
     "lint": "npm --prefix app run lint",
-    "check": "npm --prefix app run lint && npm --prefix service run check && npm --prefix app test && npm --prefix app run build",
-    "reset": "npm --prefix service run reset --"
-  }
+    "check": "npm --prefix app run lint && npm --prefix service run check && npm --prefix app test && npm --prefix app run build && npm run test:desktop",
+    "reset": "npm --prefix service run reset --",
+    "dev:web": "node scripts/start.mjs",
+    "build:desktop": "tsc -p desktop && node scripts/icons.mjs",
+    "build": "npm --prefix app run build && npm run build:desktop",
+    "dev": "npm start",
+    "package": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder --publish never",
+    "test:desktop": "npm run build:desktop && node --test desktop/test/*.test.mjs",
+    "smoke:desktop": "node scripts/desktop.mjs --smoke"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^22.20.8",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.3",
+    "yaml": "^2.9.1"
+  },
+  "version": "0.1.1-beta.1",
+  "productName": "Waypoint",
+  "description": "Waypoint desktop workspace for Hermes",
+  "main": "desktop/dist/main.js",
+  "build": {
+    "appId": "com.waypoint.desktop",
+    "directories": {
+      "output": "release",
+      "app": "."
+    },
+    "files": [
+      "desktop/dist/**",
+      "app/dist/**",
+      "desktop/src/preload.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "service",
+        "to": "service",
+        "filter": [
+          "package.json",
+          "src/**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb",
+        "rpm"
+      ],
+      "category": "Office",
+      "maintainer": "GoatEXE <GoatEXE@users.noreply.github.com>",
+      "syncDesktopName": true
+    },
+    "icon": "desktop/dist/icons/icon.png",
+    "publish": {
+      "provider": "github",
+      "owner": "GoatEXE",
+      "repo": "Waypoint",
+      "releaseType": "draft"
+    },
+    "artifactName": "Waypoint-${version}-${os}-${arch}.${ext}"
+  },
+  "homepage": "https://github.com/GoatEXE/Waypoint",
+  "author": "GoatEXE",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "desktopName": "waypoint.desktop"
 }

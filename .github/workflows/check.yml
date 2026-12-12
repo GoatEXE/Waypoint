@@ -1,26 +1,118 @@
 name: check
 on:
+  workflow_dispatch:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, test/desktop-macos, test/desktop-beta]
+permissions:
+  contents: read
 jobs:
   check:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.ref == 'refs/heads/test/desktop-macos' && '["macos-latest"]' || '["ubuntu-22.04","windows-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      INSTALLERS: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/test/desktop-') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: |
+            package-lock.json
             service/package-lock.json
             app/package-lock.json
+      - run: npm ci
       - run: npm ci
         working-directory: service
       - run: npm ci
         working-directory: app
       - run: npm run check
+      - name: Package desktop
+        if: env.INSTALLERS != 'true'
+        run: npx --no-install electron-builder --dir --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Build and verify unsigned installers
+        if: env.INSTALLERS == 'true'
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          case "$RUNNER_OS" in
+            Linux)
+              sudo apt-get update
+              sudo apt-get install -y rpm fakeroot
+              npx --no-install electron-builder --linux --x64 --publish never ;;
+            Windows) npx --no-install electron-builder --win --x64 --publish never ;;
+            macOS)
+              npx --no-install electron-builder --mac --universal --config.mac.identity=- --publish never
+              lipo release/mac-universal/Waypoint.app/Contents/MacOS/Waypoint -verify_arch arm64 x86_64
+              codesign --verify --deep --strict release/mac-universal/Waypoint.app
+              hdiutil verify release/Waypoint-*.dmg ;;
+          esac
+          node scripts/verify-release.mjs
+      - name: Test packaged desktop
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a node scripts/desktop.mjs --smoke release/linux-unpacked/waypoint ;;
+            Windows) node scripts/desktop.mjs --smoke release/win-unpacked/Waypoint.exe ;;
+            macOS) node scripts/desktop.mjs --smoke release/mac*/Waypoint.app/Contents/MacOS/Waypoint ;;
+          esac
+      - name: Test Windows installer upgrade
+        if: env.INSTALLERS == 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/windows-upgrade.ps1
+      - name: Preserve executable permissions
+        if: env.INSTALLERS != 'true'
+        shell: bash
+        run: tar -czf waypoint.tar.gz -C release .
+      - uses: actions/upload-artifact@v4
+        if: env.INSTALLERS != 'true'
+        with:
+          name: waypoint-${{ runner.os }}-${{ runner.arch }}
+          path: waypoint.tar.gz
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: env.INSTALLERS == 'true'
+        with:
+          name: unsigned-installers-${{ runner.os }}
+          path: |
+            release/Waypoint-*
+            release/latest*.yml
+            release/beta*.yml
+            release/SHA256SUMS-*.txt
+          if-no-files-found: error
+          retention-days: 7
+  mac-hermes:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/desktop-macos'
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build:desktop
+      - name: Test Hermes installation on macOS
+        run: |
+          node --input-type=module <<'JS'
+          import { findHermes, installHermes } from './desktop/dist/hermesSetup.js';
+          import { appendFileSync } from 'node:fs';
+          if (!await findHermes()) await installHermes();
+          const bin = await findHermes();
+          if (!bin) throw new Error('Hermes executable missing after installation');
+          appendFileSync(process.env.GITHUB_ENV, 'HERMES_BIN=' + bin + '\n');
+          JS
+      - name: Exercise Hermes gateway and agent profiles
+        run: npm --prefix service run live-check

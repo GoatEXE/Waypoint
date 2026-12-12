@@ -33,8 +33,8 @@
   --acc-link: oklch(0.74 0.13 252);
   --acc-wash: oklch(0.72 0.14 252 / .06);
   --acc-line: oklch(0.72 0.14 252 / .3);
-  --mono: 'Geist Mono', ui-monospace, monospace;
-  --sans: 'Geist', system-ui, sans-serif;
+  --mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --sans: 'Geist Variable', system-ui, sans-serif;
   --wash: rgba(255, 255, 255, .025);
   --scroll-thumb: #24262b;
   --elevated: #131417;

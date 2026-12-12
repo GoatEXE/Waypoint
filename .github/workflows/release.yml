@@ -1,0 +1,109 @@
+name: Desktop release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            service/package-lock.json
+            app/package-lock.json
+      - run: npm ci
+      - name: Match tag to package version
+        shell: bash
+        run: node scripts/verify-release.mjs "$GITHUB_REF_NAME" --tag-only
+      - run: npm ci --prefix app
+      - run: npm ci --prefix service
+      - run: npm run check
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        env:
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [[ -n "$CSC_LINK" ]]; then
+            npx --no-install electron-builder --win --x64 --publish never --config.forceCodeSigning=true
+          else
+            unset CSC_LINK CSC_KEY_PASSWORD
+            npx --no-install electron-builder --win --x64 --publish never
+          fi
+      - name: Package macOS
+        if: runner.os == 'macOS'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [[ -n "$CSC_LINK" ]]; then
+            : "${APPLE_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+            npx --no-install electron-builder --mac --universal --publish never --config.forceCodeSigning=true --config.extraMetadata.waypointSignedMac=true
+          else
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+            CSC_IDENTITY_AUTO_DISCOVERY=false npx --no-install electron-builder --mac --universal --config.mac.identity=- --publish never
+          fi
+      - name: Package Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm fakeroot
+          npx --no-install electron-builder --linux --x64 --publish never
+      - name: Verify update metadata and test packaged desktop
+        shell: bash
+        run: |
+          node scripts/verify-release.mjs "$GITHUB_REF_NAME"
+          case "$RUNNER_OS" in
+            Windows) node scripts/desktop.mjs --smoke release/win-unpacked/Waypoint.exe ;;
+            macOS) node scripts/desktop.mjs --smoke release/mac-universal/Waypoint.app/Contents/MacOS/Waypoint ;;
+            Linux) xvfb-run -a node scripts/desktop.mjs --smoke release/linux-unpacked/waypoint ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            release/Waypoint-*
+            release/latest*.yml
+            release/beta*.yml
+            release/SHA256SUMS-*.txt
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: installers
+          merge-multiple: true
+      - name: Verify downloads and create draft
+        working-directory: installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check SHA256SUMS-*.txt
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-beta.* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft "${flags[@]}" --generate-notes --title "Waypoint $GITHUB_REF_NAME" ./*

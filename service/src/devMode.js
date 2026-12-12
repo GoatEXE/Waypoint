@@ -86,7 +86,7 @@ export class DevMode {
     const log = await this.git(['log', '--format=%h%x09%s', '-n', '20', 'HEAD..origin/main']).catch(() => '');
     const commits = log ? log.split('\n').map((line) => { const [sha, ...rest] = line.split('\t'); return { sha, subject: rest.join('\t') }; }) : [];
     const blockers = [
-      !launcher && 'Start Waypoint with npm start from the repository root to update in place.',
+      !launcher && 'Start Waypoint with npm run dev:web from the repository root to update in place.',
       branch !== 'main' && `The checkout is on ${branch}, not main.`,
       dirty && 'The checkout has uncommitted changes.',
     ].filter(Boolean);

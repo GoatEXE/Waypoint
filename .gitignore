@@ -25,3 +25,6 @@ tmp/
 
 # PR previews (developer mode)
 .previews/
+
+desktop/dist/
+release/

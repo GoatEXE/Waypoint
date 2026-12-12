@@ -4,6 +4,7 @@ import { api, type HermesModelCatalog, type HermesModelOption, type HermesModelP
 import { WorkspaceHead } from '../components/ui';
 import { OrganizationSettings } from './OrganizationSettings';
 import { DeveloperSettings } from '../components/DeveloperSettings';
+import { DesktopSettings } from '../components/DesktopSettings';
 import { RECOMMENDED_MODELS, connectedProviders } from '../providerConfig';
 import { ceoNameOf } from '../orgModel';
 import { applySavedModelIfClean, DEFAULTS, defaultModelForProvider as defaultCatalogModelForProvider, type ModelState, type Provider } from '../settingsModel';
@@ -172,7 +173,7 @@ export function SettingsView() {
           {catalogError && <span role="alert" style={{ fontSize: 12, color: 'var(--text)' }}>{catalogError}</span>}
         </div>}
       </section>
-      <DeveloperSettings />
+      {window.location.protocol === 'waypoint:' ? <DesktopSettings /> : <DeveloperSettings />}
     </div>
   );
 }
