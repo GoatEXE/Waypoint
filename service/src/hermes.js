@@ -612,8 +612,8 @@ export class HermesRuntime {
       const text = stripAnsi(`${result.stdout || ''}\n${result.stderr || ''}`);
       let status;
       if (result.code !== 0) status = { checked: false, authenticated: false, state: 'unknown', message: 'Native auth status unavailable.' };
-      else if (/logged out|no .*credentials|not authenticated/i.test(text)) status = { checked: true, authenticated: false, state: 'logged_out', message: 'Not authenticated with native Hermes auth.' };
-      else if (/authenticated|logged in|signed in|ready/i.test(text)) status = { checked: true, authenticated: true, state: 'authenticated', message: 'Native Hermes auth reports authenticated.' };
+      else if (/logged out|signed out|no .*credentials|unauthenticated|not (?:authenticated|logged in|signed in|ready)/i.test(text)) status = { checked: true, authenticated: false, state: 'logged_out', message: 'Not authenticated with native Hermes auth.' };
+      else if (/^\s*(?:[\w-]+:\s*)?(?:authenticated(?: and ready)?|logged in|signed in|ready)\b/im.test(stripAnsi(result.stdout || ''))) status = { checked: true, authenticated: true, state: 'authenticated', message: 'Native Hermes auth reports authenticated.' };
       else status = { checked: true, authenticated: false, state: 'unknown', message: 'Native Hermes auth status was inconclusive.' };
       this.nativeAuthCache.set(provider, { checkedAt: Date.now(), status });
       return status;
@@ -660,6 +660,7 @@ export class HermesRuntime {
     if (inspected.state.running) { await this.prepareCeoHome(); return { action: 'start', executed: false, status: inspected.state }; }
     await this.seedCeoHome();
     const child = this.spawnHermes(this.host.hermesDetached(['gateway', 'run', '--replace', '--quiet']));
+    this.gatewayStartedHere = true;
     child.on?.('error', (error) => this.logger?.warn?.('hermes_gateway_spawn_failed', { message: safeMessage(error.message) }));
     child.unref?.();
     for (let attempt = 0; attempt < GATEWAY_READY_ATTEMPTS; attempt += 1) {
@@ -672,6 +673,7 @@ export class HermesRuntime {
 
   async stop() {
     const inspected = await this.inspect({ fresh: true });
+    this.gatewayStartedHere = false;
     if (!inspected.state.running) return { action: 'stop', executed: false, status: inspected.state };
     await this.runHermes(['gateway', 'stop'], { timeoutMs: 60000 });
     if ((await this.inspect({ fresh: true })).state.running) killTree({ pid: inspected.state.pid, kill: (signal) => process.kill(inspected.state.pid, signal) });

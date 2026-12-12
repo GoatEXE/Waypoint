@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, type HermesModelCatalog } from '../api';
 import { RECOMMENDED_MODELS } from '../providerConfig';
 import { DEFAULTS, defaultModelForProvider, type Provider } from '../settingsModel';
@@ -6,6 +6,8 @@ import { useStore } from '../store';
 import { KEY_RE, cleanKey, deriveOrgKey } from '../orgModel';
 import { ProviderConnect } from '../components/ProviderConnect';
 import { Reveal } from '../components/Reveal';
+import { RuntimeControls, useRuntimeHealth } from '../components/RuntimeBanner';
+import { DesktopSettings } from '../components/DesktopSettings';
 import { errorText } from '../runtimeHealth';
 import { USER_ABOUT_MAX, USER_NAME_MAX, userNameOk } from '../userModel';
 
@@ -57,6 +59,8 @@ export function UserSetupView() {
 }
 
 export function OrgSetupView() {
+  const desktop = window.location.protocol === 'waypoint:';
+  const health = useRuntimeHealth();
   const { saveOrganization, saveUser, flash, setCeoThread, sendCeoMessage } = useStore();
   const [step, setStepRaw] = useState(0);
   const [direction, setDirection] = useState<'forward' | 'back'>('forward');
@@ -68,7 +72,26 @@ export function OrgSetupView() {
   const [keyEdited, setKeyEdited] = useState(false);
   const [ceoName, setCeoName] = useState('CEO');
   const [provider, setProvider] = useState<Provider | null>(null);
+  const [keepModel, setKeepModel] = useState(false);
+  const selectProvider = useCallback((next: Provider | null, configured: boolean) => {
+    setProvider(next);
+    setKeepModel(configured);
+  }, []);
   const [catalog, setCatalog] = useState<HermesModelCatalog | null>(null);
+  const [importing, setImporting] = useState(false);
+  const importWorkspace = async () => {
+    setBusy(true);
+    setImporting(true);
+    setError('');
+    try {
+      const response = await fetch('/api/desktop/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const result = await response.json().catch(() => null);
+      if (result?.restarting) return;
+      if (!result?.canceled) setError(result?.error || 'Workspace import is unavailable.');
+    } catch (e) { setError(errorText(e)); }
+    setImporting(false);
+    setBusy(false);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -87,7 +110,7 @@ export function OrgSetupView() {
       setBusy(false);
       return;
     }
-    if (provider) {
+    if (provider && !keepModel) {
       const fresh = await api.hermesModelCatalog(provider, { refresh: true }).catch(() => catalog);
       const catalogProvider = fresh?.providers.find(p => p.id === provider);
       try {
@@ -120,6 +143,10 @@ export function OrgSetupView() {
             <h1 className="h1">What should we call you?</h1>
           </div>
           <UserFields name={userName} about={about} onName={setUserName} onAbout={setAbout} />
+          {desktop && health.cause === 'hermes' && <div className="stack setup-hint" role="status" style={{ gap: 8 }}>
+            <DesktopSettings setup />
+            <RuntimeControls compact />
+          </div>}
         </div>}
 
         {step === 1 && <div key={1} className={'setup-body ' + direction}>
@@ -150,7 +177,7 @@ export function OrgSetupView() {
             <div className="eyebrow">CONNECT</div>
             <h1 className="h1">Connect {ceoName.trim() || 'the CEO'} to a model</h1>
           </div>
-          <ProviderConnect onChange={setProvider} ceoName={ceoName.trim() || 'The CEO'} />
+          <ProviderConnect initial={provider} onChange={selectProvider} ceoName={ceoName.trim() || 'The CEO'} />
         </div>}
 
         {step === 4 && <div key={4} className={'setup-body ' + direction}>
@@ -165,6 +192,7 @@ export function OrgSetupView() {
         <Reveal show={Boolean(error)}><div role="alert" className="setup-hint" style={{ color: 'var(--text)' }}>{error}</div></Reveal>
 
         <div className="setup-actions">
+          {desktop && step === 0 && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void importWorkspace()}>{importing ? 'Importing workspace…' : 'Import existing workspace'}</button>}
           {step > 0 && <button type="button" className="btn btn-ghost pop-in" disabled={busy} onClick={() => setStep(step - 1)}>Back</button>}
           {step === 3 && <button type="button" className="btn btn-ghost pop-in" disabled={busy} onClick={() => { setProvider(null); setStep(4); }} style={{ marginLeft: 'auto' }}>Skip for now</button>}
           {step === 4 && <button type="button" className="btn btn-ghost pop-in" disabled={busy} onClick={() => void finish(false)} style={{ marginLeft: 'auto' }}>Skip</button>}

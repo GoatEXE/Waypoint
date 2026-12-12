@@ -13,7 +13,7 @@ export interface RuntimeHealth {
 
 const CAUSES: Record<RuntimeCause, Omit<RuntimeHealth, 'cause'>> = {
   checking: { label: 'Checking CEO…', message: 'Checking the CEO…', next: '', ready: false, canStart: false },
-  service: { label: 'Service unreachable', message: "The Waypoint service isn't answering.", next: 'Start it with npm start, then retry.', ready: false, canStart: false },
+  service: { label: 'Service unreachable', message: "The Waypoint service isn't answering.", next: 'Restart Waypoint, then retry.', ready: false, canStart: false },
   hermes: { label: 'Hermes not installed', message: "Hermes isn't installed.", next: 'Install Hermes (or set HERMES_BIN), then retry.', ready: false, canStart: false },
   'ceo-missing': { label: 'CEO not created', message: "The CEO hasn't been created yet.", next: 'Start the CEO to create it.', ready: false, canStart: true },
   'ceo-stopped': { label: 'CEO stopped', message: 'The CEO is stopped.', next: 'Start the CEO, then retry.', ready: false, canStart: true },
@@ -88,7 +88,7 @@ export function startFailureText(error: unknown, timedOut: boolean): string {
   if (timedOut) return "The CEO didn't start within 90 seconds. Check that Hermes is installed, then retry.";
   const cause = causeOfError(error);
   if (cause === 'hermes') return "Hermes isn't installed. Install Hermes (or set HERMES_BIN), then retry.";
-  if (cause === 'service') return "The Waypoint service isn't answering. Start it with npm start, then retry.";
+  if (cause === 'service') return "The Waypoint service isn't answering. Restart Waypoint, then retry.";
   return `The CEO couldn't start: ${error instanceof Error ? error.message : String(error)}`;
 }
 

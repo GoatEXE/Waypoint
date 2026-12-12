@@ -21,7 +21,7 @@ import { createBridgeHandler, createHandler } from './routes.js';
 import { ReadCache } from './readCache.js';
 import { listenControl } from './controlChannel.js';
 
-export async function createApp(env = process.env) {
+export async function createApp(env = process.env, { desktop = false, wrapBridge = handler => handler } = {}) {
   const config = loadConfig(env, process.cwd());
   const logger = createLogger({ serviceName: config.serviceName, level: config.logLevel });
   const store = new OrgStore(config.dataDir);
@@ -43,21 +43,20 @@ export async function createApp(env = process.env) {
   const boardroom = new Board({ config, hermes, orgSeats, organization });
   orgSeats.board = boardroom;
   const projectSync = new ProjectSync({ config, hermes, store, logger });
-  const devMode = new DevMode({ config, logger });
+  const devMode = desktop ? null : new DevMode({ config, logger });
   board.projects = projectSync;
   board.store = store;
   board.github = github;
-  if (config.hermes.autoStart) {
-    void hermes.reconcileStartup()
+  const reconcile = () => hermes.reconcileStartup()
       .then((result) => { logger.info('hermes_reconciled', { action: result.action, executed: result.executed, state: result.status?.state, running: result.status?.running }); if (result.status?.running) { void projectSync.syncAll(); void portal.warm('ceo'); } })
       .catch((error) => logger.warn('hermes_reconcile_skipped', { message: error.message }));
-  }
+  if (!desktop && config.hermes.autoStart) void reconcile();
 
   const reads = new ReadCache({ logger });
-  const context = { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger, reads };
+  const context = { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger, reads, desktop };
   const server = http.createServer(createHandler(context));
-  const bridgeServer = http.createServer(createBridgeHandler(context));
-  return { ...context, server, bridgeServer };
+  const bridgeServer = http.createServer(wrapBridge(createBridgeHandler(context), context));
+  return { ...context, server, bridgeServer, reconcile };
 }
 
 export async function main() {

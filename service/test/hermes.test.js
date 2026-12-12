@@ -692,3 +692,12 @@ test('deleting a CEO thread is refused while a turn is running', async () => {
   child.emit('close', 0);
   await turn;
 });
+
+test('native provider discovery rejects negative statuses and unrelated diagnostics', async () => {
+  for (const stdout of ['not logged in', 'not signed in', 'not ready', 'unauthenticated', 'already installed', 'No credentials']) {
+    const hermes = new HermesRuntime(config(), undefined, async () => ({ code: 0, stdout, stderr: 'ready' }));
+    assert.equal((await hermes.nativeAuthStatus('anthropic', { fresh: true })).authenticated, false);
+  }
+  const hermes = new HermesRuntime(config(), undefined, async () => ({ code: 0, stdout: 'openai-codex: logged in', stderr: '' }));
+  assert.equal((await hermes.nativeAuthStatus('openai-codex', { fresh: true })).authenticated, true);
+});

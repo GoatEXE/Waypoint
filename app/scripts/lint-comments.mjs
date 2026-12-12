@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const directories = ['scripts', 'app/src', 'app/test', 'app/scripts', 'app/server', 'service/src', 'service/test', 'service/scripts'];
+const directories = ['scripts', 'desktop/src', 'desktop/test', 'app/src', 'app/test', 'app/scripts', 'app/server', 'service/src', 'service/test', 'service/scripts'];
 const standalone = ['app/index.html', 'app/vite.config.ts'];
-const sourceExtensions = new Set(['.js', '.mjs', '.ts', '.tsx', '.css', '.html']);
+const sourceExtensions = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.css', '.html']);
 
 export function findComments(source, extension) {
-  if (['.js', '.mjs', '.ts', '.tsx'].includes(extension)) {
+  if (['.js', '.mjs', '.cjs', '.ts', '.tsx'].includes(extension)) {
     const kind = extension === '.tsx' ? ts.ScriptKind.TSX : extension === '.ts' ? ts.ScriptKind.TS : ts.ScriptKind.JS;
     const file = ts.createSourceFile(`source${extension}`, source, ts.ScriptTarget.Latest, true, kind);
     const matches = new Set();

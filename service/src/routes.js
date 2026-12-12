@@ -53,7 +53,7 @@ function createJsonHandler(logger, dispatch) {
   };
 }
 
-async function route(request, url, { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger }) {
+async function route(request, url, { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger, desktop }) {
   const { pathname } = url;
   const method = request.method;
   if (boardroom && pathname.startsWith('/board')) {
@@ -108,7 +108,11 @@ async function route(request, url, { config, store, organization, users, profile
     if (method === 'GET' && pathname === '/github') return { body: await github.status({ fresh: url.searchParams.get('fresh') === '1' }) };
     if (method === 'POST' && pathname === '/github/manifest') {
       const body = await readBody(request);
-      return { body: github.manifest({ origin: body.origin, owner: body.owner, orgName: (await organization.get())?.name }) };
+      const origin = desktop ? `http://127.0.0.1:${config.port}` : body.origin;
+      const setup = github.manifest({ origin, owner: body.owner, orgName: (await organization.get())?.name });
+      if (!desktop) return { body: setup };
+      github.pendingSetup = { ...setup, expires: Date.now() + 60000 };
+      return { body: { url: `${origin}/connectors/github/start/${setup.state}` } };
     }
     if (method === 'POST' && pathname === '/github/complete') return { body: await github.completeManifest(await readBody(request)) };
     if (method === 'DELETE' && pathname === '/github') return { body: await github.disconnect() };

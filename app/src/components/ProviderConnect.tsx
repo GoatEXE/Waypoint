@@ -1,20 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type HermesLogin, type HermesStatus } from '../api';
 import { isActiveLogin, isMissingLoginError, shouldClearLoginPrompt } from '../connectorsModel';
-import { providerReadiness } from '../providerConfig';
+import { CHOICES, onboardingOptions, providerReadiness, type InstalledProviders, type ProviderChoice } from '../providerConfig';
 import type { Provider } from '../settingsModel';
 import { Reveal } from './Reveal';
 import { ProviderMark } from './ProviderMark';
 import { errorText, runtimeHealth } from '../runtimeHealth';
 import { StartCeoButton } from './RuntimeBanner';
+import { DesktopSettings } from './DesktopSettings';
 import { useStore } from '../store';
-
-export type ProviderChoice = 'codex' | 'claude';
-
-const CHOICES: { id: ProviderChoice; name: string; subscription: Provider; apiKey: Provider; flow: 'device' | 'authorization-code' }[] = [
-  { id: 'codex', name: 'Codex', subscription: 'openai-codex', apiKey: 'openai-api', flow: 'device' },
-  { id: 'claude', name: 'Claude', subscription: 'anthropic', apiKey: 'anthropic', flow: 'authorization-code' },
-];
 
 export function connectedProvider(status: HermesStatus | null, choice: ProviderChoice | null, apiKeyMode: boolean): Provider | null {
   const option = CHOICES.find(c => c.id === choice);
@@ -23,10 +17,16 @@ export function connectedProvider(status: HermesStatus | null, choice: ProviderC
   return providerReadiness(status, provider).on ? provider : null;
 }
 
-export function ProviderConnect({ onChange, ceoName }: { onChange: (provider: Provider | null) => void; ceoName: string }) {
+export function ProviderConnect({ onChange, ceoName, initial }: { onChange: (provider: Provider | null, configured: boolean) => void; ceoName: string; initial: Provider | null }) {
+  const desktop = window.location.protocol === 'waypoint:';
   const [status, setStatus] = useState<HermesStatus | null>(null);
-  const [choice, setChoice] = useState<ProviderChoice | null>(null);
-  const [apiKeyMode, setApiKeyMode] = useState(false);
+  const [installed, setInstalled] = useState<InstalledProviders>({ codex: false, claude: false });
+  const [selected, setChoice] = useState<ProviderChoice | null>(() => CHOICES.find(c => c.subscription === initial || c.apiKey === initial)?.id ?? null);
+  const [manualMode, setApiKeyMode] = useState<boolean | null>(initial === 'openai-api' ? true : null);
+  const { options, suggested } = onboardingOptions(status, installed);
+  const choice = selected ?? suggested?.id ?? null;
+  const option = options.find(c => c.id === choice);
+  const apiKeyMode = manualMode ?? option?.useKey ?? false;
   const [login, setLogin] = useState<HermesLogin | null>(null);
   const [code, setCode] = useState('');
   const [key, setKey] = useState('');
@@ -34,23 +34,46 @@ export function ProviderConnect({ onChange, ceoName }: { onChange: (provider: Pr
   const [error, setError] = useState('');
   const [finishing, setFinishing] = useState(false);
   const statusRequest = useRef(0);
+  const discovery = useRef(0);
+  const [checking, setChecking] = useState(false);
+
+  const detect = async () => {
+    if (!desktop) return;
+    const request = ++discovery.current;
+    try {
+      const response = await fetch('/api/desktop/providers', { cache: 'no-store' });
+      if (response.ok) {
+        const result = await response.json();
+        if (request === discovery.current) setInstalled({ codex: result.codex === true, claude: result.claude === true });
+      }
+    } catch {   }
+  };
 
   const loadStatus = async (fresh = false) => {
     const request = ++statusRequest.current;
     try {
       const next = await api.hermesStatus({ freshAuth: fresh });
       if (request === statusRequest.current) setStatus(next);
-    } catch (e) { if (request === statusRequest.current) setError(errorText(e)); }
+    } catch (e) { if (request === statusRequest.current) { setStatus(null); setError(errorText(e)); } }
     finally { if (request === statusRequest.current) setFinishing(false); }
   };
 
-  useEffect(() => { void loadStatus(true); }, []);
+  const recheck = async () => {
+    setChecking(true);
+    setError('');
+    await Promise.all([detect(), loadStatus(true)]);
+    setChecking(false);
+  };
+  useEffect(() => { void recheck(); }, []);
   useEffect(() => {
-    if (status?.runtime.running) return;
+    if (checking || status?.runtime.running) return;
     const timer = window.setInterval(() => void loadStatus(true), 3000);
     return () => window.clearInterval(timer);
-  }, [status?.runtime.running]);
-  useEffect(() => { onChange(connectedProvider(status, choice, apiKeyMode)); }, [status, choice, apiKeyMode]);
+  }, [checking, status?.runtime.running]);
+  useEffect(() => {
+    const ready = connectedProvider(status, choice, apiKeyMode);
+    onChange(ready, Boolean(ready && status?.model.configured && status.model.default && status.model.provider === ready));
+  }, [status, choice, apiKeyMode, onChange]);
   useEffect(() => {
     if (!isActiveLogin(login)) return;
     const current = login!;
@@ -65,7 +88,6 @@ export function ProviderConnect({ onChange, ceoName }: { onChange: (provider: Pr
     return () => { window.clearInterval(timer); window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); };
   }, [login]);
 
-  const option = CHOICES.find(c => c.id === choice);
   const provider = option ? (apiKeyMode ? option.apiKey : option.subscription) : null;
   const ready = provider ? providerReadiness(status, provider).on : false;
   const running = Boolean(status?.runtime.running);
@@ -81,10 +103,11 @@ export function ProviderConnect({ onChange, ceoName }: { onChange: (provider: Pr
     try { await fn(); } catch (e) { setError(errorText(e)); } finally { setBusy(''); }
   };
   const pick = (id: ProviderChoice) => {
+    setChoice(id);
     if (id === choice) return;
-    setChoice(id); setApiKeyMode(false); setLogin(null); setCode(''); setKey(''); setError('');
+    setApiKeyMode(null); setLogin(null); setCode(''); setKey(''); setError('');
   };
-  const signIn = () => option && run('login', async () => { setCode(''); setLogin(await api.startLogin(option.subscription, option.flow)); });
+  const signIn = () => option && run('login', async () => { setChoice(option.id); setApiKeyMode(false); setCode(''); setLogin(await api.startLogin(option.subscription, option.flow)); });
   const submitCode = () => login && code.trim() && run('code', async () => { applyLogin(await api.submitLoginCode(login.provider, login.id, code.trim())); await loadStatus(true); });
   const saveKey = () => provider && key.trim() && run('key', async () => { await api.saveApiKey(provider, key.trim()); setKey(''); setFinishing(true); await loadStatus(true); });
   const waiting = Boolean(busy) || finishing || isActiveLogin(login);
@@ -92,11 +115,11 @@ export function ProviderConnect({ onChange, ceoName }: { onChange: (provider: Pr
 
   return (
     <div className="stack">
+      {window.waypointDesktop && status?.runtime.state === 'hermes_unavailable' && <DesktopSettings setup />}
       <div className="provider-cards">
-        {CHOICES.map(c => {
-          const connected = providerReadiness(status, c.subscription).on || providerReadiness(status, c.apiKey).on;
+        {options.map(c => {
           const chosen = choice === c.id;
-          const sub = chosen && ready ? `${ceoName}'s model` : connected ? 'Connected' : chosen && apiKeyMode ? 'API key' : 'Subscription';
+          const sub = c.ready ? (c.useKey ? 'API key connected' : 'Connected') : chosen && apiKeyMode ? 'API key' : c.detected ? 'CLI installed' : 'Subscription';
           return (
             <button key={c.id} type="button" className={'provider-card' + (chosen ? ' on' : '')} aria-pressed={chosen} disabled={waiting && !chosen} onClick={() => pick(c.id)}>
               {chosen && <span className="provider-card-check" aria-hidden="true">✓</span>}
@@ -109,7 +132,8 @@ export function ProviderConnect({ onChange, ceoName }: { onChange: (provider: Pr
       </div>
 
       <Reveal show={Boolean(option && ready)}>
-        <div role="status" className="provider-choice-note">{ceoName} will use {optionName}. You can change this later in Settings.</div>
+        <div role="status" className="provider-choice-note">{ceoName} will use {provider === status?.model.provider && status?.model.configured ? status.model.default : optionName}{apiKeyMode ? ' with API billing' : ''}. You can change this later in Settings.</div>
+        {provider === 'openai-api' && <button type="button" className="link-btn" onClick={() => { setChoice('codex'); setApiKeyMode(false); }}>Use my Codex subscription instead</button>}
       </Reveal>
       <Reveal show={Boolean(option && !ready && finishing)}>
         <div role="status" className="provider-choice-note">Finishing sign-in…</div>
@@ -124,6 +148,7 @@ export function ProviderConnect({ onChange, ceoName }: { onChange: (provider: Pr
             </div>
           </Reveal>
           <Reveal show={!apiKeyMode && !login && running}>
+            {option?.detected && <p className="setup-hint">{checking ? 'Checking the existing connection…' : `${option.name} is installed. Hermes still needs authorization to use it.`}</p>}
             <button type="button" className="btn btn-primary" style={{ width: '100%' }} disabled={!!busy} onClick={() => void signIn()}>{busy === 'login' ? 'Opening…' : `Sign in to ${option?.name}`}</button>
           </Reveal>
           <Reveal show={!apiKeyMode && Boolean(login?.authUrl)}>
@@ -154,10 +179,11 @@ export function ProviderConnect({ onChange, ceoName }: { onChange: (provider: Pr
             </div>
           </Reveal>
           <Reveal show>
-            <button type="button" className="link-btn" onClick={() => { setApiKeyMode(v => !v); setLogin(null); setCode(''); setKey(''); setError(''); }}>{apiKeyMode ? 'Use my subscription' : 'I have an API key'}</button>
+            <button type="button" className="link-btn" onClick={() => { setChoice(choice); setApiKeyMode(!apiKeyMode); setLogin(null); setCode(''); setKey(''); setError(''); }}>{apiKeyMode ? 'Use my subscription' : 'I have an API key'}</button>
           </Reveal>
         </div>
       </Reveal>
+      {desktop && !waiting && <button type="button" className="link-btn" disabled={checking} onClick={() => void recheck()}>{checking ? 'Checking connections…' : 'Check again'}</button>}
       <Reveal show={Boolean(error)}>
         <div role="alert" style={{ fontSize: 12.5, color: 'var(--text)' }}>{error}</div>
       </Reveal>

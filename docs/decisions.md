@@ -4,7 +4,7 @@ Status: accepted by user direction.
 
 ## Native Hermes runtime (October 2026)
 
-- The CEO and its seats run on Hermes installed on this computer, so Waypoint works the same from `npm start` and in the planned Electron app. Docker is reserved for future pods; Waypoint no longer runs Hermes in a container.
+- The CEO and its seats run on Hermes installed on this computer, so Waypoint works the same in the browser and in the Electron app. Docker is reserved for future pods; Waypoint no longer runs Hermes in a container.
 - Waypoint always uses its own `HERMES_HOME` and never touches the user's own Hermes profiles, memory, or gateway. The Hermes program is the one on PATH (or `HERMES_BIN`); the desktop app will later be able to manage its own pinned copy instead.
 - Every Hermes command and helper script goes through one host layer (`service/src/hermesHost.js`) that passes `HERMES_HOME` explicitly.
 - The service owns the home's `hermes gateway run`: it starts it on service start and stops it on request.

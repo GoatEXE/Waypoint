@@ -44,7 +44,10 @@ export function GitHubSetup({ status, setStatus, reload, loadError }: { status: 
     setBusy(true); setError('');
     try {
       const { url, manifest } = await api.githubManifest(window.location.origin, owner.trim());
-      submitManifest(url, manifest);
+      if (window.location.protocol === 'waypoint:') {
+        window.open(url, '_blank', 'noopener');
+        setBusy(false);
+      } else submitManifest(url, manifest);
     } catch (e) { setError(errorText(e)); setBusy(false); }
   };
   const disconnect = async () => {
