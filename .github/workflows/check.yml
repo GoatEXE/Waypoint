@@ -53,7 +53,7 @@ jobs:
             Windows) npx --no-install electron-builder --win --x64 --publish never ;;
             macOS)
               npx --no-install electron-builder --mac --universal --config.mac.identity=- --publish never
-              lipo -verify_arch arm64 x86_64 release/mac-universal/Waypoint.app/Contents/MacOS/Waypoint
+              lipo release/mac-universal/Waypoint.app/Contents/MacOS/Waypoint -verify_arch arm64 x86_64
               codesign --verify --deep --strict release/mac-universal/Waypoint.app
               hdiutil verify release/Waypoint-*.dmg ;;
           esac
@@ -86,8 +86,20 @@ jobs:
             release/SHA256SUMS-*.txt
           if-no-files-found: error
           retention-days: 7
-      - name: Test Hermes installation and gateway on macOS
-        if: env.INSTALLERS == 'true' && runner.os == 'macOS'
+  mac-hermes:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/desktop-macos'
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build:desktop
+      - name: Test Hermes installation on macOS
         run: |
           node --input-type=module <<'JS'
           import { findHermes, installHermes } from './desktop/dist/hermesSetup.js';
@@ -98,5 +110,4 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, 'HERMES_BIN=' + bin + '\n');
           JS
       - name: Exercise Hermes gateway and agent profiles
-        if: env.INSTALLERS == 'true' && runner.os == 'macOS'
         run: npm --prefix service run live-check
