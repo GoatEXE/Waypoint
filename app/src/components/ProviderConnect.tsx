@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type HermesLogin, type HermesStatus } from '../api';
 import { isActiveLogin, isMissingLoginError, shouldClearLoginPrompt } from '../connectorsModel';
-import { CHOICES, onboardingOptions, providerReadiness, type InstalledProviders, type ProviderChoice } from '../providerConfig';
+import { authForProvider, CHOICES, onboardingOptions, providerReadiness, type InstalledProviders, type ProviderChoice } from '../providerConfig';
 import type { Provider } from '../settingsModel';
 import { Reveal } from './Reveal';
 import { ProviderMark } from './ProviderMark';
@@ -35,7 +35,7 @@ export function ProviderConnect({ onChange, ceoName, initial }: { onChange: (pro
   const [finishing, setFinishing] = useState(false);
   const statusRequest = useRef(0);
   const discovery = useRef(0);
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(true);
 
   const detect = async () => {
     if (!desktop) return;
@@ -46,14 +46,14 @@ export function ProviderConnect({ onChange, ceoName, initial }: { onChange: (pro
         const result = await response.json();
         if (request === discovery.current) setInstalled({ codex: result.codex === true, claude: result.claude === true });
       }
-    } catch {   }
+    } catch {}
   };
 
   const loadStatus = async (fresh = false) => {
     const request = ++statusRequest.current;
     try {
       const next = await api.hermesStatus({ freshAuth: fresh });
-      if (request === statusRequest.current) setStatus(next);
+      if (request === statusRequest.current) { setStatus(next); setError(''); }
     } catch (e) { if (request === statusRequest.current) { setStatus(null); setError(errorText(e)); } }
     finally { if (request === statusRequest.current) setFinishing(false); }
   };
@@ -112,6 +112,11 @@ export function ProviderConnect({ onChange, ceoName, initial }: { onChange: (pro
   const saveKey = () => provider && key.trim() && run('key', async () => { await api.saveApiKey(provider, key.trim()); setKey(''); setFinishing(true); await loadStatus(true); });
   const waiting = Boolean(busy) || finishing || isActiveLogin(login);
   const optionName = option?.name;
+  const signedOut = option && authForProvider(status, option.subscription)?.native?.state === 'logged_out';
+  const needsAccess = signedOut && option?.detected;
+  const unverified = running && option && !ready && !signedOut && !apiKeyMode && !login;
+  const showRetry = !waiting && !checking && !ready && !unverified && (desktop || !status);
+  const showOptions = running && option && !ready && !waiting && !checking && !apiKeyMode;
 
   return (
     <div className="stack">
@@ -122,8 +127,7 @@ export function ProviderConnect({ onChange, ceoName, initial }: { onChange: (pro
           const sub = c.ready ? (c.useKey ? 'API key connected' : 'Connected') : chosen && apiKeyMode ? 'API key' : c.detected ? 'CLI installed' : 'Subscription';
           return (
             <button key={c.id} type="button" className={'provider-card' + (chosen ? ' on' : '')} aria-pressed={chosen} disabled={waiting && !chosen} onClick={() => pick(c.id)}>
-              {chosen && <span className="provider-card-check" aria-hidden="true">✓</span>}
-              <ProviderMark kind={c.id} />
+              <ProviderMark kind={c.id} size={22} />
               <span className="provider-card-name">{c.name}</span>
               <span className="provider-card-sub">{sub}</span>
             </button>
@@ -132,7 +136,7 @@ export function ProviderConnect({ onChange, ceoName, initial }: { onChange: (pro
       </div>
 
       <Reveal show={Boolean(option && ready)}>
-        <div role="status" className="provider-choice-note">{ceoName} will use {provider === status?.model.provider && status?.model.configured ? status.model.default : optionName}{apiKeyMode ? ' with API billing' : ''}. You can change this later in Settings.</div>
+        <div role="status" className="provider-choice-note">{ceoName} will use {provider === status?.model.provider && status?.model.configured ? status.model.default : optionName}{apiKeyMode ? ' with API billing' : ''}.</div>
         {provider === 'openai-api' && <button type="button" className="link-btn" onClick={() => { setChoice('codex'); setApiKeyMode(false); }}>Use my Codex subscription instead</button>}
       </Reveal>
       <Reveal show={Boolean(option && !ready && finishing)}>
@@ -148,8 +152,13 @@ export function ProviderConnect({ onChange, ceoName, initial }: { onChange: (pro
             </div>
           </Reveal>
           <Reveal show={!apiKeyMode && !login && running}>
-            {option?.detected && <p className="setup-hint">{checking ? 'Checking the existing connection…' : `${option.name} is installed. Hermes still needs authorization to use it.`}</p>}
-            <button type="button" className="btn btn-primary" style={{ width: '100%' }} disabled={!!busy} onClick={() => void signIn()}>{busy === 'login' ? 'Opening…' : `Sign in to ${option?.name}`}</button>
+            {checking ? <p role="status" className="setup-hint">Checking your {optionName} connection…</p> : <div className="stack" style={{ gap: 10 }}>
+              {needsAccess && <p className="setup-lede">Hermes needs separate permission to use {optionName} for Waypoint.</p>}
+              {!signedOut && <p role="status" className="setup-lede">Waypoint couldn’t verify your {optionName} connection.</p>}
+              {signedOut
+                ? <button type="button" className="btn btn-primary lg" disabled={!!busy} onClick={() => void signIn()}>{busy === 'login' ? 'Opening…' : needsAccess ? 'Authorize Waypoint' : 'Sign in to ' + optionName}</button>
+                : <button type="button" className="btn btn-primary lg" disabled={waiting} onClick={() => void recheck()}>Check again</button>}
+            </div>}
           </Reveal>
           <Reveal show={!apiKeyMode && Boolean(login?.authUrl)}>
             <a className="btn btn-ghost" style={{ display: 'block', textAlign: 'center' }} href={login?.authUrl || '#'} target="_blank" rel="noreferrer">Open {option?.name} sign-in</a>
@@ -162,7 +171,7 @@ export function ProviderConnect({ onChange, ceoName, initial }: { onChange: (pro
           </Reveal>
           <Reveal show={!apiKeyMode && Boolean(login?.requiresCode && login.state === 'pending')}>
             <div style={{ display: 'flex', gap: 6 }}>
-              <input className="input" type="password" autoComplete="off" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void submitCode(); } }} placeholder="Authorization code" style={{ flex: 1, minWidth: 0 }} />
+              <input className="input" type="password" aria-label="Authorization code" autoComplete="off" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void submitCode(); } }} placeholder="Authorization code" style={{ flex: 1, minWidth: 0 }} />
               <button type="button" className="btn btn-primary" disabled={!code.trim() || !!busy} onClick={() => void submitCode()}>{busy === 'code' ? 'Checking…' : 'Submit'}</button>
             </div>
           </Reveal>
@@ -174,16 +183,23 @@ export function ProviderConnect({ onChange, ceoName, initial }: { onChange: (pro
           </Reveal>
           <Reveal show={apiKeyMode}>
             <div style={{ display: 'flex', gap: 6 }}>
-              <input className="input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={e => setKey(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void saveKey(); } }} placeholder={`${option?.name === 'Codex' ? 'OpenAI' : 'Anthropic'} API key`} style={{ flex: 1, minWidth: 0 }} disabled={!running} />
+              <input className="input" type="password" aria-label={optionName + ' API key'} autoComplete="off" spellCheck={false} value={key} onChange={e => setKey(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void saveKey(); } }} placeholder={`${option?.name === 'Codex' ? 'OpenAI' : 'Anthropic'} API key`} style={{ flex: 1, minWidth: 0 }} disabled={!running} />
               <button type="button" className="btn btn-primary" disabled={!running || !key.trim() || !!busy} onClick={() => void saveKey()}>{busy === 'key' ? 'Saving…' : 'Save'}</button>
             </div>
           </Reveal>
-          <Reveal show>
-            <button type="button" className="link-btn" onClick={() => { setChoice(choice); setApiKeyMode(!apiKeyMode); setLogin(null); setCode(''); setKey(''); setError(''); }}>{apiKeyMode ? 'Use my subscription' : 'I have an API key'}</button>
-          </Reveal>
+          {apiKeyMode && <button type="button" className="link-btn" style={{ marginTop: 12 }} disabled={waiting} onClick={() => { setApiKeyMode(false); setKey(''); setError(''); }}>Use my subscription</button>}
         </div>
       </Reveal>
-      {desktop && !waiting && <button type="button" className="link-btn" disabled={checking} onClick={() => void recheck()}>{checking ? 'Checking connections…' : 'Check again'}</button>}
+      {showOptions ? (
+        <details className="setup-options" key={choice}>
+          <summary>Other options</summary>
+          <div className="connection-alternatives">
+            {unverified && <button type="button" className="link-btn" onClick={() => void signIn()}>Sign in manually</button>}
+            <button type="button" className="link-btn" onClick={() => { setChoice(choice); setApiKeyMode(true); setLogin(null); setCode(''); setError(''); }}>Use an API key</button>
+            {showRetry && <button type="button" className="link-btn" onClick={() => void recheck()}>Check again</button>}
+          </div>
+        </details>
+      ) : showRetry && <button type="button" className="link-btn" style={{ marginTop: 12 }} onClick={() => void recheck()}>Check again</button>}
       <Reveal show={Boolean(error)}>
         <div role="alert" style={{ fontSize: 12.5, color: 'var(--text)' }}>{error}</div>
       </Reveal>

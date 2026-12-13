@@ -6,7 +6,7 @@ import { icon, installDesktop } from './tray';
 import path from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import os from 'node:os';
-import { importWorkspace, workspacePaths } from './workspace';
+import { workspacePaths } from './workspace';
 import { detectProviders } from './providers';
 import { home, externalLink, serve, control } from './protocol';
 
@@ -83,7 +83,7 @@ function startService(bin: string | undefined, live: boolean) {
       if (quitting) {
         if (installUpdate && !code && !exitCode) {
           const recover = () => {
-            dialog.showErrorBox('Update did not start', 'Waypoint will reopen. Retry the update from the Waypoint menu.');
+            dialog.showErrorBox('Update did not start', 'Waypoint will reopen. Retry the update from Desktop settings.');
             app.relaunch();
             app.exit(1);
           };
@@ -99,36 +99,6 @@ function startService(bin: string | undefined, live: boolean) {
       else fail(new Error('Waypoint service exited (' + code + '). Check that port ' + bridgePort + ' is free and the data folder is writable.'));
     });
   });
-}
-
-async function chooseWorkspace() {
-  if (smoke || !window || changingWorkspace || quitting || workspace.imported || existsSync(path.join(workspace.data, 'organization.json'))) {
-    return new Response(null, { status: 409 });
-  }
-  changingWorkspace = true;
-  try {
-    const candidate = path.join(app.getAppPath(), 'service', 'runtime', 'pod');
-    const selected = await dialog.showOpenDialog(window, {
-      properties: ['openDirectory'], title: 'Choose the Waypoint service/runtime/pod folder',
-      defaultPath: !app.isPackaged && existsSync(candidate) ? candidate : undefined
-    });
-    if (selected.canceled) return Response.json({ canceled: true });
-    const folder = selected.filePaths[0];
-    const choice = await dialog.showMessageBox(window, {
-      type: 'question', buttons: ['Cancel', 'Import and restart'], defaultId: 0, cancelId: 0,
-      message: 'Import this trusted Waypoint workspace?',
-      detail: folder + '\n\nStop the original service and Hermes gateway first. Waypoint will make a backup and a working copy, including credentials, skills and plugins. Imported code can run as your user. The original folder stays unchanged.'
-    });
-    if (choice.response !== 1) return Response.json({ canceled: true });
-    await importWorkspace(folder, data);
-    restart = true;
-    setImmediate(() => app.quit());
-    return Response.json({ restarting: true });
-  } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : 'Import failed' }, { status: 400 });
-  } finally {
-    changingWorkspace = false;
-  }
 }
 
 function openExternal(raw: string) {
@@ -149,7 +119,6 @@ async function run() {
     if (request.url === home + 'api/desktop/providers' && request.method === 'GET') {
       return detectProviders().then(found => Response.json(found, { headers: { 'cache-control': 'no-store' } }));
     }
-    if (request.url === home + 'api/desktop/import' && request.method === 'POST' && request.headers.get('content-type') === 'application/json') return chooseWorkspace();
     return serve(request, root, socket).catch(error => {
       if (!quitting) console.error(error);
       return new Response(null, { status: 502 });
@@ -243,9 +212,10 @@ async function run() {
     return { dir:config.dataDir, org:org.organization?.key, canImport, dry:config.dryRun, write:write.status, dev:dev.status, rendered:!!document.querySelector('#root input'), isolated:typeof require === 'undefined' && typeof process === 'undefined' };
   })()`);
   console.log('Desktop smoke', JSON.stringify(result));
-  if (result.dir !== workspace.data || result.org !== (workspace.imported ? 'IMP' : undefined) || result.canImport === workspace.imported || !result.dry || result.write !== 200 || result.dev !== 403 || !result.rendered || !result.isolated) throw new Error('Desktop smoke test failed');
+  if (result.dir !== workspace.data || result.org !== (workspace.imported ? 'IMP' : undefined) || result.canImport || !result.dry || result.write !== 200 || result.dev !== 403 || !result.rendered || !result.isolated) throw new Error('Desktop smoke test failed');
   if (!workspace.imported) await (await import('./providerSmoke.js')).testProviderSetup(win);
-  const menu = Menu.getApplicationMenu()!;
+  if (process.platform === 'win32' && (Menu.getApplicationMenu() || win.isMenuBarVisible())) throw new Error('Unexpected Windows menu bar');
+  const menu = desktop.menu;
   const background = menu.getMenuItemById('background')!;
   if (workspace.imported && !background.checked) throw new Error('Background preference did not persist');
   const initial = initialChannel(app.getVersion());
@@ -281,7 +251,7 @@ async function run() {
     })()`);
     if (desktop.settings().channel !== initial) throw new Error('Channel change did not reach updater');
     if (desktop.hideOnClose()) throw new Error('Desktop settings failed to disable background mode');
-    Menu.getApplicationMenu()!.getMenuItemById('background')!.click();
+    desktop.menu.getMenuItemById('background')!.click();
     console.log('Desktop settings and native preferences passed');
   }
   if (!desktop.hideOnClose()) throw new Error('Background mode did not turn on');
@@ -289,9 +259,12 @@ async function run() {
   win.showInactive();
   win.close();
   if (win.isDestroyed() || win.isVisible() || !pid || service?.pid !== pid || !(await control(socket, '/healthz', 'GET')).ok) throw new Error('Closing interrupted background service');
-  Menu.getApplicationMenu()!.getMenuItemById('open')!.click();
+  desktop.menu.getMenuItemById('open')!.click();
   if (!win.isVisible()) throw new Error('Failed to restore window');
-  Menu.getApplicationMenu()!.getMenuItemById('inbox')!.click();
+  if (process.platform === 'win32') {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '2', modifiers: ['control'] });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: '2', modifiers: ['control'] });
+  } else desktop.menu.getMenuItemById('inbox')!.click();
   const routed = await win.webContents.executeJavaScript(`(async () => {
     for (let i=0;i<50 && location.pathname !== '/inbox';i++) await new Promise(resolve => setTimeout(resolve, 20));
     return location.pathname === '/inbox';
@@ -299,10 +272,10 @@ async function run() {
   if (!routed) throw new Error('Native inbox navigation failed');
   console.log('Desktop background service, restore and navigation passed');
   if (workspace.imported) {
-    Menu.getApplicationMenu()!.getMenuItemById('background')!.click();
+    desktop.menu.getMenuItemById('background')!.click();
     if (desktop.hideOnClose()) throw new Error('Background mode did not turn off');
     win.close();
-  } else Menu.getApplicationMenu()!.getMenuItemById('quit')!.click();
+  } else desktop.menu.getMenuItemById('quit')!.click();
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

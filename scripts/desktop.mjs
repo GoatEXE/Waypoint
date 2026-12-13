@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import path from 'node:path';
-import { importWorkspace } from '../desktop/dist/workspace.js';
 
 const smoke = process.argv.includes('--smoke');
 const executable = process.argv[3];
@@ -36,7 +35,7 @@ else {
   probe.close();
   await once(probe, 'close');
   const root = await mkdtemp(path.join(tmpdir(), 'wp-'));
-  const source = await mkdtemp(path.join(tmpdir(), 'wp-source-'));
+  const legacy = path.join(root, 'imported', 'data');
   try {
     env.WAYPOINT_SMOKE_DIR = root;
     delete env.HERMES_BIN;
@@ -46,14 +45,14 @@ else {
     env.LOG_LEVEL = 'error';
     await writeFile(path.join(root, 'desktop.json'), JSON.stringify({ background: false }));
     await launch();
-    await mkdir(path.join(source, 'hermes-home'));
-    await writeFile(path.join(source, 'organization.json'), JSON.stringify({ name: 'Imported Workspace', key: 'IMP', ceoName: 'CEO' }));
-    await importWorkspace(source, root);
+    await mkdir(legacy, { recursive: true });
+    await mkdir(path.join(root, 'imported', 'hermes-home'));
+    await writeFile(path.join(legacy, 'organization.json'), JSON.stringify({ name: 'Imported Workspace', key: 'IMP', ceoName: 'CEO' }));
     env.HERMES_BIN = path.join(root, 'missing-hermes');
     env.HERMES_PYTHON = path.join(root, 'missing-python');
     env.DRY_RUN = 'true';
     await launch();
   } finally {
-    for (const folder of [root, source]) await rm(folder, { recursive: true, force: true, maxRetries: 5 });
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
   }
 }
