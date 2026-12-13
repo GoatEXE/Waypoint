@@ -133,7 +133,7 @@ function TasksTab() {
     <>
       <div className="thread-head">
         <button type="button" className="thread-back" onClick={() => setCeoThread('general')}>← Tasks</button>
-        <span className="thread-head-title ellipsis">{threadName(thread, current)}</span>
+        <span className="thread-head-title ellipsis" title={threadName(thread, current)}>{threadName(thread, current)}</span>
         <button type="button" className="icon-btn" title="Open task" onClick={() => nav('/tasks/' + encodeURIComponent(thread?.ref || current))}>↗</button>
       </div>
       <div className="pane-seg" role="tablist" aria-label="Task view">
@@ -242,8 +242,9 @@ function CeoThreadHead() {
   return (
     <>
       <div className="thread-head">
-        <button type="button" className="thread-back" title="All threads" aria-label="All threads" onClick={toList}>←</button>
-        <span className="thread-head-title ellipsis">{threadName(thread, current)}</span>
+        <button type="button" className="thread-back" title="All threads" aria-label="All threads" onClick={toList}>Threads</button>
+        <span className="thread-divider" aria-hidden="true">/</span>
+        <span className="thread-head-title ellipsis" title={threadName(thread, current)}>{threadName(thread, current)}</span>
         {task && (
           <ThreadMenu label="Thread actions">
             {close => (
@@ -342,7 +343,12 @@ function CeoChat() {
           </div>
         )}
         {!ceo.loading && !ceo.loadError && !hasVisibleMessages && (
-          <div className="empty">No messages yet.</div>
+          <div className="thread-empty">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <path d="M7 18H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 4zM7 9h10M7 13h6" />
+            </svg>
+            Start a conversation with {ceoName}
+          </div>
         )}
         {ceo.messages.map((m, i) => {
           if (m.role === 'activity') return <ActivityBlock key={`${m.at}-${i}`} items={m.items || []} />;
@@ -460,7 +466,23 @@ function PinnedTask({ id }: { id: string }) {
 export function RightPane({ closing = false }: { closing?: boolean }) {
   const { state, setPane, setCeoThread } = useStore();
   const vw = useViewport();
-  const { tab, item } = state.pane;
+  const { tab, item, ceoList } = state.pane;
+  const pane = useRef<HTMLElement>(null);
+  const previous = useRef({ tab, ceoList });
+  useEffect(() => {
+    const last = previous.current;
+    previous.current = { tab, ceoList };
+    const toggle = document.getElementById('pane-toggle');
+    if (closing) {
+      if (pane.current?.contains(document.activeElement)) toggle?.focus();
+    } else if (document.activeElement === toggle) {
+      pane.current?.querySelector<HTMLButtonElement>('.pane-tab.on')?.focus();
+    } else if (tab === 'ceo' && last.tab === tab && last.ceoList !== ceoList) {
+      const target = ceoList ? '.thread-row[aria-current]' : '.thread-back';
+      const button = pane.current?.querySelector<HTMLButtonElement>(target) ?? pane.current?.querySelector<HTMLButtonElement>('.thread-row');
+      button?.focus();
+    }
+  }, [closing, tab, ceoList]);
   const pick = (k: PaneTab) => {
     if (k === tab) return;
     if (k === 'ceo') { setCeoThread('general'); setPane({ tab: k, ceoList: false }); }
@@ -472,12 +494,12 @@ export function RightPane({ closing = false }: { closing?: boolean }) {
   if (item) tabs.push(['item', item]);
 
   return (
-    <aside className={'pane' + (vw < PANE_DOCK_MIN ? ' overlay' : '') + (closing ? ' closing' : '')} aria-hidden={closing || undefined}>
+    <aside ref={pane} aria-label="Conversations, tasks and inbox" className={'pane' + (vw < PANE_DOCK_MIN ? ' overlay' : '') + (closing ? ' closing' : '')} aria-hidden={closing || undefined}>
       <div className="pane-tabs">
         {tabs.map(([k, label]) => (
-          <button key={k} className={'pane-tab' + (tab === k ? ' on' : '') + (k === 'item' ? ' mono' : '')} onClick={() => pick(k)}>{label}</button>
+          <button key={k} aria-pressed={tab === k} title={label} className={'pane-tab' + (tab === k ? ' on' : '') + (k === 'item' ? ' mono' : '')} onClick={() => pick(k)}>{label}</button>
         ))}
-        <button className="icon-btn" style={{ marginLeft: 'auto' }} title="Close" onClick={() => setPane({ open: false })}>×</button>
+        <button className="icon-btn" style={{ marginLeft: 'auto' }} title="Close sidebar" aria-label="Close sidebar" onClick={() => setPane({ open: false })}>×</button>
       </div>
       {tab === 'ceo' && <CeoTab />}
       {tab === 'tasks' && <TasksTab />}

@@ -46,7 +46,7 @@ function View() {
     case 'inbox': return <MessageInboxView />;
     case 'routines': return <RoutinesView />;
     case 'artifacts': return <ArtifactsView />;
-    case 'skills': return <SkillsView />;
+    case 'skills': return <SkillsView name={r.id} />;
     case 'connectors': return <ConnectorsView />;
     case 'settings': return <SettingsView />;
     case 'help': return <HelpView />;
@@ -87,7 +87,7 @@ export function App() {
         <RuntimeBanner />
         <main ref={mainRef} className="main-scroll">
 
-          <div key={pathname} className="route-enter"><View /></div>
+          <div key={pathname.startsWith('/skills/') ? '/skills' : pathname} className="route-enter"><View /></div>
         </main>
       </div>
       {paneShown && <RightPane closing={!state.pane.open} />}

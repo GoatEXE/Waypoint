@@ -35,6 +35,7 @@ export function Header() {
   const { state, setPane } = useStore();
   const nav = useNavigate();
   const route = useRoute();
+  const paneLabel = state.pane.open ? 'Hide conversations, tasks and inbox' : 'Show conversations, tasks and inbox';
   const crumbs = crumbsFor(route, routeMission(state.missions, route, state.projects, state.board), state.projects, state.board);
   return (
     <header className="topbar">
@@ -47,9 +48,8 @@ export function Header() {
         ))}
       </nav>
       <DryRunBadge />
-      <button className={'pane-toggle' + (state.pane.open ? ' on' : '')} title="Toggle side pane" onClick={() => setPane({ open: !state.pane.open })}>
-        <PaneGlyph w={14} h={11} bar={4} r={2.5} bw={1.5} />
-        Side pane
+      <button className={'pane-toggle' + (state.pane.open ? ' on' : '')} id="pane-toggle" title={paneLabel} aria-label={paneLabel} aria-expanded={state.pane.open} onClick={() => setPane({ open: !state.pane.open })}>
+        <PaneGlyph w={18} h={15} bar={5} r={3} bw={1.5} />
       </button>
     </header>
   );

@@ -17,6 +17,7 @@ export function parseRoute(path: string): Route {
   if (a === 'tasks' && b && !c) return { v: 'task', id: b };
   if (a === 'pods' && b && !c) return { v: 'pod', id: b };
   if (a === 'seats' && b && !c) return { v: 'seat', id: b };
+  if (a === 'skills' && b && !c) return { v: 'skills', id: b };
   if (a === 'board' && !c) return b ? { v: 'board', id: b } : { v: 'board' };
   if (!b && ['org', 'inbox', 'routines', 'artifacts', 'skills', 'connectors', 'settings', 'help', 'profile'].includes(a)) return { v: a as View };
   return { v: 'notfound' };

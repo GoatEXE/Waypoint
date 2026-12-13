@@ -78,7 +78,7 @@ export function OrgChartView() {
             </button>
           </div>
           {seats.length > 0 && <div className="org-stem" />}
-          {seats.length === 0 && <div className="empty">No seats yet. Hire one, or ask {ceoName} to.</div>}
+          {seats.length === 0 && <div className="org-empty">No seats yet. Hire one, or ask {ceoName} to.</div>}
           <div className="org-seats org-seats-row">
             {seats.map(seat => (
               <div key={seat.id} className="org-branch"><SeatCard seat={seat} /></div>

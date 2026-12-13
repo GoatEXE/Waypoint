@@ -546,7 +546,7 @@ function mutableSkillsRunner(calls, initialDisabled = ['spike']) {
       if (script.includes('find_skill_root')) {
         const body = JSON.parse(options.input || '{}');
         if (!all.some((skill) => skill.name === body.name)) return { code: 0, stdout: '{"ok":false,"error":"not_found"}\n', stderr: '' };
-        return { code: 0, stdout: JSON.stringify({ ok: true, skill: { ...payload().skills.find((skill) => skill.name === body.name), overview: `Token ${'z'.repeat(24)} ${body.name}`, files: [{ name: 'SKILL.md', size: 120 }, { name: 'secrets.env', size: 99 }, { name: '../escape', size: 1 }] } }) + '\n', stderr: '' };
+        return { code: 0, stdout: JSON.stringify({ ok: true, skill: { ...payload().skills.find((skill) => skill.name === body.name), instructions: `# Steps\n\n${'Repeat. '.repeat(600)}\nToken ${'z'.repeat(24)}\nLast step`, overview: `Token ${'z'.repeat(24)} ${body.name}`, files: [{ name: 'SKILL.md', size: 120 }, { name: 'secrets.env', size: 99 }, { name: '../escape', size: 1 }] } }) + '\n', stderr: '' };
       }
       return { code: 0, stdout: `${JSON.stringify(payload())}\n`, stderr: '' };
     }
@@ -578,6 +578,10 @@ test('skill detail returns bounded redacted metadata and safe relative files onl
   assert.equal(detail.skill.name, 'spike');
   assert.equal(detail.skill.enabled, false);
   assert.equal(detail.skill.overview.includes('z'.repeat(24)), false);
+  assert.ok(detail.skill.instructions.startsWith('# Steps\n\n'));
+  assert.ok(detail.skill.instructions.endsWith('\nLast step'));
+  assert.ok(detail.skill.instructions.length > 4000);
+  assert.ok(!detail.skill.instructions.includes('z'.repeat(24)));
   assert.deepEqual(detail.skill.files, [{ name: 'SKILL.md', size: 120 }]);
   assert.equal(JSON.stringify(detail).includes('secrets.env'), false);
   await assert.rejects(() => hermes.skill('missing'), /not found/);

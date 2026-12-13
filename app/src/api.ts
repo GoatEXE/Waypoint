@@ -92,6 +92,7 @@ function saveRecent() {
 }
 
 function remember(path: string, body: unknown) {
+  if (path.startsWith('/hermes/skills/')) return;
   recentGets.delete(path);
   recentGets.set(path, body);
   saveRecent();
@@ -191,6 +192,7 @@ export const api = {
   submitLoginCode: (provider: string, id: string, code: string) => json<HermesLogin>(`/hermes/providers/${encodeURIComponent(provider)}/login/${encodeURIComponent(id)}/code`, { method: 'POST', body: JSON.stringify({ code }) }),
   cancelLogin: (provider: string, id: string) => json<HermesLogin>(`/hermes/providers/${encodeURIComponent(provider)}/login/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({}) }),
   hermesSkills: () => json<HermesSkillInventory>('/hermes/skills'),
+  hermesSkill: (name: string) => json<{ skill: (HermesSkill & { instructions?: string | null }) | null; message?: string }>(`/hermes/skills/${encodeURIComponent(name)}`),
   setHermesSkillEnabled: (name: string, enabled: boolean) => json<HermesSkillUpdateResponse>(`/hermes/skills/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
   ceoConversation: (threadId = 'general') => json<CeoConversation>(`/hermes/ceo/conversation?threadId=${encodeURIComponent(threadId)}`),
   ceoThreads: () => json<{ threads: CeoThread[]; busyThreadId: string | null }>('/hermes/ceo/threads'),

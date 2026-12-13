@@ -117,7 +117,7 @@ export class HermesRuntime {
     const inspected = await this.inspect({ allowMissing: true });
     const runtime = inspected.exists ? inspected.state : { state: 'missing', running: false };
     if (!runtime.running) return { available: false, runtime, skill: null, message: 'Hermes CEO is not running.' };
-    const result = await this.execPython(SKILL_DETAIL_SCRIPT, JSON.stringify({ name }), { outputLimitBytes: 512 * 1024 });
+    const result = await this.execPython(SKILL_DETAIL_SCRIPT, JSON.stringify({ name }), { outputLimitBytes: 7 * 1024 * 1024 });
     const parsed = parseSkillPayload(result.stdout, 'Hermes skill detail returned an unexpected shape');
     if (parsed.ok !== true || !parsed.skill) {
       if (parsed.error === 'not_found') throw notFound('Hermes skill not found', { name });
@@ -981,7 +981,8 @@ function normalizeSkillDetail(value, secrets = []) {
     const size = Number.isInteger(file?.size) && file.size >= 0 ? Math.min(file.size, 10 * 1024 * 1024) : 0;
     return SKILL_DETAIL_FILE_RE.test(name) && !SKILL_DETAIL_SENSITIVE_RE.test(name) ? { name, size } : null;
   }).filter(Boolean).slice(0, MAX_SKILL_FILES) : [];
-  return { ...base, overview, files };
+  const instructions = typeof value.instructions === 'string' ? redactSensitiveText(value.instructions, secrets) : null;
+  return { ...base, overview, files, instructions };
 }
 const SKILL_DETAIL_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._/ -]{0,239}$/;
 const SKILL_DETAIL_SENSITIVE_RE = /(^|[._/ -])(auth|token|secret|password|credential|credentials|key|env)([._/ -]|$)/i;
@@ -1265,11 +1266,14 @@ def inventory():
   skills.append({'name':name,'description':s.get('description') or '','category':s.get('category') or '','source':source,'enabled':name not in disabled,'locked':name in LOCKED})
  return skills
 def skill_body(skill_md):
- text=Path(skill_md).read_text(encoding='utf-8',errors='replace')[:4000]
- if text.startswith('---'):
-  parts=text.split('---',2)
-  text=parts[2] if len(parts)==3 else ''
- return text
+ path=Path(skill_md)
+ if path.name != 'SKILL.md' or path.is_symlink() or not path.is_file():
+  return None
+ with path.open(encoding='utf-8-sig',errors='replace') as handle:
+  text=handle.read(1024*1024+1)
+ if len(text)>1024*1024:
+  raise ValueError('Skill exceeds the reader limit')
+ return re.sub(r'\A---[ \t]*\n.*?^---[ \t]*(?:\n|\Z)', '', text, count=1, flags=re.M|re.S)
 def find_skill_root(target):
  from tools import skills_tool as st
  catalog=getattr(st,'_skill_catalog',None)
@@ -1277,7 +1281,7 @@ def find_skill_root(target):
   for entry in catalog(skip_disabled=True):
    if entry.get('load_name')==target and entry.get('path'):
     return Path(entry['path']).parent, skill_body(entry['path'])
-  return None, ''
+  return None, None
  from agent.skill_utils import iter_project_skill_files, iter_skill_index_files
  project_dirs, dirs_to_scan, _ = st._skill_search_dirs()
  for scan_dir in dirs_to_scan:
@@ -1291,10 +1295,10 @@ def find_skill_root(target):
      continue
     name = str(frontmatter.get('name') or skill_md.parent.name)[:st.MAX_NAME_LENGTH]
     if name == target:
-     return skill_md.parent, body
+     return skill_md.parent, skill_body(skill_md)
    except Exception:
     continue
- return None, ''
+ return None, None
 def files_for(root):
  files=[]
  if root is None:
@@ -1333,6 +1337,7 @@ try:
    else:
     root, body = find_skill_root(name)
     skill=dict(by_name[name])
+    skill['instructions']=body
     skill['overview']=safe_overview(body)
     skill['files']=files_for(root)
     out={'ok':True,'skill':skill}
