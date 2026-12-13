@@ -205,6 +205,19 @@ test('fresh status batches logical native auth providers and cached status avoid
   assert.equal(calls.some((c) => isHermes(c.command, c.args, 'auth', 'status')), false);
 });
 
+test('a failed or ambiguous auth check does not invalidate other connections', async () => {
+  const hermes = new HermesRuntime(config(), undefined, async (command, args) => {
+    if (args.at(-1) === 'openai-codex') throw new Error('timeout');
+    if (args.at(-1) === 'anthropic') return { code: 0, stdout: 'anthropic: logged in', stderr: 'another profile logged out' };
+    return { code: 0, stdout: 'could not determine whether logged out', stderr: '' };
+  });
+  const details = { auth: { 'openai-codex': {}, anthropic: {}, 'openai-api': {} } };
+  await hermes.attachNativeAuthStatus(details, { fresh: true });
+  assert.equal(details.auth['openai-codex'].native.state, 'unknown');
+  assert.equal(details.auth.anthropic.ready, true);
+  assert.equal(details.auth['openai-api'].native.state, 'unknown');
+});
+
 test('malformed auth and model inputs cannot inject Hermes or shell args', async () => {
   const calls = [];
   const hermes = new HermesRuntime(config(), undefined, runnerFactory(calls));

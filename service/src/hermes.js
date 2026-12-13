@@ -608,12 +608,12 @@ export class HermesRuntime {
     if (!options.fresh) return { checked: false, authenticated: false, state: 'not_checked', message: 'Native auth status was not checked on this fast status request.' };
     if (this.nativeAuthInflight.has(provider)) return this.nativeAuthInflight.get(provider);
     const promise = (async () => {
-      const result = await this.runHermes(['auth', 'status', provider], { timeoutMs: 20000 });
-      const text = stripAnsi(`${result.stdout || ''}\n${result.stderr || ''}`);
+      const result = await this.runHermes(['auth', 'status', provider], { timeoutMs: 20000 }).catch(() => ({ code: -1 }));
+      const text = stripAnsi(result.stdout || '');
       let status;
       if (result.code !== 0) status = { checked: false, authenticated: false, state: 'unknown', message: 'Native auth status unavailable.' };
-      else if (/logged out|signed out|no .*credentials|unauthenticated|not (?:authenticated|logged in|signed in|ready)/i.test(text)) status = { checked: true, authenticated: false, state: 'logged_out', message: 'Not authenticated with native Hermes auth.' };
-      else if (/^\s*(?:[\w-]+:\s*)?(?:authenticated(?: and ready)?|logged in|signed in|ready)\b/im.test(stripAnsi(result.stdout || ''))) status = { checked: true, authenticated: true, state: 'authenticated', message: 'Native Hermes auth reports authenticated.' };
+      else if (/^\s*(?:[\w-]+:\s*)?(?:logged out|signed out|no (?:\w+ )*credentials|unauthenticated|not (?:authenticated|logged in|signed in|ready))\b/im.test(text)) status = { checked: true, authenticated: false, state: 'logged_out', message: 'Not authenticated with native Hermes auth.' };
+      else if (/^\s*(?:[\w-]+:\s*)?(?:authenticated(?: and ready)?|logged in|signed in|ready)\b/im.test(text)) status = { checked: true, authenticated: true, state: 'authenticated', message: 'Native Hermes auth reports authenticated.' };
       else status = { checked: true, authenticated: false, state: 'unknown', message: 'Native Hermes auth status was inconclusive.' };
       this.nativeAuthCache.set(provider, { checkedAt: Date.now(), status });
       return status;

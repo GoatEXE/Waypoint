@@ -78,20 +78,6 @@ export function OrgSetupView() {
     setKeepModel(configured);
   }, []);
   const [catalog, setCatalog] = useState<HermesModelCatalog | null>(null);
-  const [importing, setImporting] = useState(false);
-  const importWorkspace = async () => {
-    setBusy(true);
-    setImporting(true);
-    setError('');
-    try {
-      const response = await fetch('/api/desktop/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-      const result = await response.json().catch(() => null);
-      if (result?.restarting) return;
-      if (!result?.canceled) setError(result?.error || 'Workspace import is unavailable.');
-    } catch (e) { setError(errorText(e)); }
-    setImporting(false);
-    setBusy(false);
-  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -133,27 +119,25 @@ export function OrgSetupView() {
   return (
     <div className="setup">
       <form className="setup-card stack" onSubmit={e => { e.preventDefault(); next(); }}>
-        <div className="setup-steps">
-          {STEPS.map((label, i) => <span key={label} className={'setup-step' + (i === step ? ' on' : i < step ? ' done' : '')}>{label}</span>)}
+        <div className="setup-progress" role="progressbar" aria-label={STEPS[step]} aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1}>
+          Step {step + 1} of {STEPS.length}
+          <span aria-hidden="true"><span style={{ width: ((step + 1) / STEPS.length) * 100 + '%' }} /></span>
         </div>
 
         {step === 0 && <div key={0} className={'setup-body ' + direction}>
-          <div className="stack" style={{ gap: 6 }}>
-            <div className="eyebrow">WELCOME TO WAYPOINT</div>
-            <h1 className="h1">What should we call you?</h1>
-          </div>
+          <h1 className="h1">What should we call you?</h1>
           <UserFields name={userName} about={about} onName={setUserName} onAbout={setAbout} />
-          {desktop && health.cause === 'hermes' && <div className="stack setup-hint" role="status" style={{ gap: 8 }}>
-            <DesktopSettings setup />
-            <RuntimeControls compact />
-          </div>}
+          {desktop && health.cause === 'hermes' && <details className="setup-options">
+            <summary>Set up Hermes to run agents</summary>
+            <div className="stack" style={{ gap: 8 }}>
+              <DesktopSettings setup />
+              <RuntimeControls compact />
+            </div>
+          </details>}
         </div>}
 
         {step === 1 && <div key={1} className={'setup-body ' + direction}>
-          <div className="stack" style={{ gap: 6 }}>
-            <div className="eyebrow">YOUR ORGANIZATION</div>
-            <h1 className="h1">Name your organization</h1>
-          </div>
+          <h1 className="h1">Name your organization</h1>
           <label className="field"><span className="field-label">Organization name</span>
             <input className="input" autoFocus value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="Acme Robotics" />
           </label>
@@ -163,40 +147,31 @@ export function OrgSetupView() {
         </div>}
 
         {step === 2 && <div key={2} className={'setup-body ' + direction}>
-          <div className="stack" style={{ gap: 6 }}>
-            <div className="eyebrow">YOUR CHIEF EXECUTIVE</div>
-            <h1 className="h1">Name your CEO agent</h1>
-          </div>
+          <h1 className="h1">Name your CEO agent</h1>
           <label className="field"><span className="field-label">CEO name</span>
             <input className="input" autoFocus value={ceoName} maxLength={40} onChange={e => setCeoName(e.target.value)} />
           </label>
         </div>}
 
         {step === 3 && <div key={3} className={'setup-body ' + direction}>
-          <div className="stack" style={{ gap: 6 }}>
-            <div className="eyebrow">CONNECT</div>
-            <h1 className="h1">Connect {ceoName.trim() || 'the CEO'} to a model</h1>
-          </div>
+          <h1 className="h1">Connect {ceoName.trim() || 'the CEO'} to a model</h1>
           <ProviderConnect initial={provider} onChange={selectProvider} ceoName={ceoName.trim() || 'The CEO'} />
         </div>}
 
         {step === 4 && <div key={4} className={'setup-body ' + direction}>
-          <div className="stack" style={{ gap: 6 }}>
-            <div className="eyebrow">YOUR TEAM</div>
-            <h1 className="h1">Build your team with {ceoName.trim() || 'the CEO'}</h1>
-          </div>
-          <p className="setup-hint">{ceoName.trim() || 'The CEO'} interviews you about what you're working on, then proposes a mission and the seats to hire. Skip goes straight to the workspace; you can onboard later from Help.</p>
-          {!provider && <div className="setup-hint" role="status">Onboarding needs a connected model. <button type="button" className="link-btn" onClick={() => setStep(3)}>Connect a model first →</button></div>}
+          <h1 className="h1">Build your team with {ceoName.trim() || 'the CEO'}</h1>
+          <p className="setup-lede">{provider
+            ? <>Tell {ceoName.trim() || 'your CEO'} what you’re working on to get a suggested mission and team. You can also do this later from Help.</>
+            : 'Connect a model to build your team, or open the workspace and set it up later from Help.'}</p>
         </div>}
 
-        <Reveal show={Boolean(error)}><div role="alert" className="setup-hint" style={{ color: 'var(--text)' }}>{error}</div></Reveal>
+        {error && <div role="alert" className="form-error">{error}</div>}
 
-        <div className="setup-actions">
-          {desktop && step === 0 && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void importWorkspace()}>{importing ? 'Importing workspace…' : 'Import existing workspace'}</button>}
+        <div className="setup-actions wizard-actions">
           {step > 0 && <button type="button" className="btn btn-ghost pop-in" disabled={busy} onClick={() => setStep(step - 1)}>Back</button>}
-          {step === 3 && <button type="button" className="btn btn-ghost pop-in" disabled={busy} onClick={() => { setProvider(null); setStep(4); }} style={{ marginLeft: 'auto' }}>Skip for now</button>}
-          {step === 4 && <button type="button" className="btn btn-ghost pop-in" disabled={busy} onClick={() => void finish(false)} style={{ marginLeft: 'auto' }}>Skip</button>}
-          <button type="submit" className="btn btn-primary lg" disabled={!ok || busy} style={step >= 3 ? undefined : { marginLeft: 'auto' }}>
+          {step === 3 && !provider && <button type="button" className="btn btn-ghost pop-in" disabled={busy} onClick={() => { setProvider(null); setStep(4); }} style={{ marginLeft: 'auto' }}>Skip for now</button>}
+          {step === 4 && <button type="button" className={provider ? 'btn btn-ghost pop-in' : 'btn btn-primary lg'} disabled={busy} onClick={() => void finish(false)} style={{ marginLeft: 'auto' }}>{provider ? 'Skip' : 'Open workspace'}</button>}
+          <button type="submit" className="btn btn-primary lg" hidden={step >= 3 && !provider} disabled={!ok || busy} style={step === 4 ? undefined : { marginLeft: 'auto' }}>
             {step < 4 ? 'Continue' : busy ? 'Saving…' : 'Start onboarding'}
           </button>
         </div>

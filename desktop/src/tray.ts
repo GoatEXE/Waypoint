@@ -6,12 +6,14 @@ import { control } from './protocol';
 import { installUpdates } from './updates';
 
 const mac = process.platform === 'darwin';
+const windows = process.platform === 'win32';
 const icons = path.join(__dirname, 'icons');
 export const icon = path.join(icons, 'icon.png');
 
 export function installDesktop(win: BrowserWindow, socket: string, data: string, smoke: boolean, restart: (install: () => void) => boolean) {
   const file = path.join(app.getPath('userData'), 'desktop.json');
   let prefs = readPreferences(file);
+  let menu: Menu;
   let tray: Tray | undefined;
   let timer: NodeJS.Timeout | undefined;
   let stopped = false;
@@ -79,28 +81,41 @@ export function installDesktop(win: BrowserWindow, socket: string, data: string,
   const nav: Item[] = [
     { id: 'tasks', label: 'Tasks', accelerator: 'CmdOrCtrl+1', click: () => go('/tasks') },
     { id: 'inbox', label: 'Inbox', accelerator: 'CmdOrCtrl+2', click: () => go('/inbox') },
-    { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => go('/settings') }
+    { id: 'settings', label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => go('/settings') }
   ];
+
+  if (windows) {
+    win.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown' || !input.control || input.shift || input.alt || input.meta) return;
+      const item = [...nav, quit].find(item => item.accelerator?.toLowerCase() === 'cmdorctrl+' + input.key.toLowerCase());
+      if (!item?.id) return;
+      event.preventDefault();
+      if (!input.isAutoRepeat) menu.getMenuItemById(item.id)?.click();
+    });
+  }
 
   function updateTray() {
     if (!tray || stopped) return;
     tray.setToolTip(['Waypoint', state, counts].filter(Boolean).join(' · '));
-    tray.setContextMenu(Menu.buildFromTemplate([
+    const contextMenu = Menu.buildFromTemplate([
       { label: state, enabled: false },
       ...(counts ? [{ label: counts, enabled: false }] : []),
-      { type: 'separator' }, open, ...nav.map(item => ({ ...item, accelerator: undefined })),
+      { type: 'separator' }, open,
       { type: 'separator' }, updates.menu(show), { label: 'Desktop options', submenu: settings() }, { ...quit, accelerator: undefined }
-    ]));
+    ]);
+    if (smoke && nav.some(item => item.id && contextMenu.getMenuItemById(item.id))) throw new Error('Unexpected tray navigation');
+    tray.setContextMenu(contextMenu);
   }
 
   function updateMenus() {
     if (stopped) return;
     const desktop: Item[] = [open, ...nav, { type: 'separator' }, updates.menu(show), ...settings(), { type: 'separator' }, quit];
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
+    menu = Menu.buildFromTemplate([
       { label: 'Waypoint', submenu: mac ? [{ role: 'about' }, { type: 'separator' }, ...desktop] : desktop },
       { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
       { role: 'help', submenu: [{ label: 'Waypoint Help', click: () => go('/help') }] }
-    ]));
+    ]);
+    Menu.setApplicationMenu(windows ? null : menu);
     updateTray();
     if (!win.isDestroyed()) win.webContents.send('waypoint:settings-changed');
   }
@@ -158,8 +173,8 @@ export function installDesktop(win: BrowserWindow, socket: string, data: string,
 
   return {
     show,
+    get menu() { return menu; },
     settings() {
-      const menu = Menu.getApplicationMenu();
       const options = ['background', 'minimize', 'notifications', 'login'].map(id => menu?.getMenuItemById(id))
         .flatMap(item => item ? [{ id: item.id, label: item.label, enabled: item.enabled, checked: item.checked }] : []);
       const update = menu?.getMenuItemById('updates');
@@ -175,7 +190,7 @@ export function installDesktop(win: BrowserWindow, socket: string, data: string,
         return;
       }
       if (!['background', 'minimize', 'notifications', 'login', 'updates'].includes(id)) throw new Error('Unknown desktop option.');
-      const item = Menu.getApplicationMenu()?.getMenuItemById(id);
+      const item = menu.getMenuItemById(id);
       if (!item?.enabled || (smoke && id === 'updates')) throw new Error('Option unavailable.');
       item.click();
     },
