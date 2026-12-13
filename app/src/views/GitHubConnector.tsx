@@ -57,11 +57,7 @@ export function GitHubSetup({ status, setStatus, reload, loadError }: { status: 
   };
 
   return (
-    <div className="provider-method-card stack" style={{ gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div className="section-title">GitHub App</div>
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--faint)' }}>{githubReadiness(status).label}</span>
-      </div>
+    <div className="stack" style={{ gap: 12 }}>
       {(error || loadError) && <div role="alert" style={{ fontSize: 12.5, color: 'var(--text)' }}>{error || loadError}</div>}
       {status && !status.connected && <>
         <input className="input" value={owner} onChange={e => setOwner(e.target.value)} placeholder="GitHub organization (optional)" aria-label="GitHub organization" />

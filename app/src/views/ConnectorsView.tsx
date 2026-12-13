@@ -1,5 +1,7 @@
+import { MarkGithubIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type HermesLogin, type HermesStatus } from '../api';
+import { ProviderMark } from '../components/ProviderMark';
 import { OnDot, WorkspaceHead } from '../components/ui';
 import { isActiveLogin, isMissingLoginError, shouldApplyMissingLoginRecovery, shouldClearLoginPrompt, shouldShowLoginPromptMaterial, statusHasUncheckedNativeAuth, toConnectorProvider } from '../connectorsModel';
 import { providerReadiness } from '../providerConfig';
@@ -11,13 +13,12 @@ import { StartCeoButton } from '../components/RuntimeBanner';
 type ProviderGroupId = 'openai' | 'anthropic';
 type Method = 'subscription' | 'api_key';
 type MethodConfig = { id: Method; label: string; provider: Provider; flow?: 'device' | 'authorization-code'; note: string };
-type ProviderGroup = { id: ProviderGroupId; name: string; note: string; methods: MethodConfig[] };
+type ProviderGroup = { id: ProviderGroupId; name: string; methods: MethodConfig[] };
 
 const PROVIDER_GROUPS: ProviderGroup[] = [
   {
     id: 'openai',
     name: 'OpenAI',
-    note: 'Codex sign-in or OpenAI API key.',
     methods: [
       { id: 'subscription', label: 'Codex sign-in', provider: 'openai-codex', flow: 'device', note: 'Sign in with your OpenAI account.' },
       { id: 'api_key', label: 'API key', provider: 'openai-api', note: 'Use an OpenAI API key.' },
@@ -26,7 +27,6 @@ const PROVIDER_GROUPS: ProviderGroup[] = [
   {
     id: 'anthropic',
     name: 'Anthropic',
-    note: 'Claude sign-in or Anthropic API key.',
     methods: [
       { id: 'subscription', label: 'Claude sign-in', provider: 'anthropic', flow: 'authorization-code', note: 'Sign in with Claude, then paste the returned code.' },
       { id: 'api_key', label: 'API key', provider: 'anthropic', note: 'Use an Anthropic API key.' },
@@ -88,8 +88,8 @@ export function ConnectorsView() {
   }, [login]);
 
   const rows = useMemo(() => PROVIDER_GROUPS.map(group => ({ group, readiness: groupReadiness(status, group) })), [status]);
-  const attentionCount = rows.filter(row => status && !row.readiness.on).length;
 
+  const attentionCount = rows.filter(row => status && !row.readiness.on).length + Number(githubState.label === 'Needs attention');
   const act = async (label: string, fn: () => Promise<unknown>, options: { freshAuth?: boolean } = {}) => {
     setBusy(label); setError('');
     try { await fn(); await loadStatus(options); }
@@ -154,81 +154,64 @@ export function ConnectorsView() {
   };
 
   return (
-    <div className="page" style={{ maxWidth: 1040, gap: 20 }}>
+    <div className="page catalog">
       <WorkspaceHead title="Connectors" lede="Provider accounts and GitHub access for Waypoint." />
       {error && <div className="card" role="alert" style={{ padding: 12, borderColor: 'var(--border-6)', color: 'var(--text)' }}>{error}</div>}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-        <button className={'filter' + (category === 'all' ? ' on' : '')} onClick={() => setCategory('all')}>All ({PROVIDER_GROUPS.length + 1})</button>
-        <button className={'filter' + (category === 'ai' ? ' on' : '')} onClick={() => { setCategory('ai'); setShowGithub(false); }}>AI providers ({PROVIDER_GROUPS.length})</button>
-        <button className={'filter' + (category === 'code' ? ' on' : '')} onClick={() => { setCategory('code'); setShowGithub(true); }}>Code hosting (1)</button>
-        <button className="filter" disabled style={{ cursor: 'default', opacity: attentionCount ? 1 : .55 }}>Needs attention ({attentionCount})</button>
-        <button className="btn btn-ghost sm" style={{ marginLeft: 'auto' }} disabled={busy === 'refresh'} onClick={() => act('refresh', async () => undefined, { freshAuth: true })}>Refresh</button>
+      <div className="catalog-toolbar">
+        <div className="catalog-filters" aria-label="Connector filters">
+          <button aria-pressed={category === 'all'} onClick={() => setCategory('all')}>All <span>{rows.length + 1}</span></button>
+          <button aria-pressed={category === 'ai'} onClick={() => { setCategory('ai'); setShowGithub(false); }}>AI providers <span>{rows.length}</span></button>
+          <button aria-pressed={category === 'code'} onClick={() => { setCategory('code'); setShowGithub(true); }}>Code hosting <span>1</span></button>
+        </div>
+        {attentionCount > 0 && category === 'all' && <span className="catalog-state">Needs attention ({attentionCount})</span>}
+        <button className="btn btn-ghost sm catalog-refresh" disabled={busy === 'refresh'} onClick={() => act('refresh', () => github.reload(true), { freshAuth: true })}>{busy === 'refresh' ? 'Refreshing…' : 'Refresh'}</button>
       </div>
 
-      <div className="connector-layout">
-        <section className="card" aria-label="Provider connection list" style={{ overflow: 'hidden' }}>
-          <div className="connector-table-head">
-            <span>Connection</span><span>Methods</span><span>Status</span><span />
-          </div>
+      <div className="catalog-layout">
+        <section className="catalog-list" aria-label="Provider connection list">
           {category !== 'code' && rows.map(row => {
             const selected = !showGithub && row.group.id === activeGroupId;
             return (
-              <button key={row.group.id} className={'connector-row' + (selected ? ' active' : '')} onClick={() => { setActiveGroupId(row.group.id); setShowGithub(false); }}>
-                <span className="connector-name"><ProviderMark label={row.group.name} /><span><strong>{row.group.name}</strong><small>{row.group.note}</small></span></span>
-                <span className="connector-muted">{row.group.methods.length} methods</span>
-                <span className="connector-status"><OnDot on={row.readiness.on} />{row.readiness.label}</span>
-                <span className="connector-action">Manage</span>
+              <button key={row.group.id} className="catalog-row" aria-pressed={selected} onClick={() => { setActiveGroupId(row.group.id); setShowGithub(false); }}>
+                <ConnectorMark id={row.group.id} />
+                <span className="catalog-copy"><strong>{row.group.name}</strong><small>{row.group.methods.map(method => method.label).join(' · ')}</small></span>
+                <span className="catalog-state"><OnDot on={row.readiness.on} />{row.readiness.label}</span>
               </button>
             );
           })}
           {category !== 'ai' && (
-            <button className={'connector-row' + (showGithub ? ' active' : '')} onClick={() => setShowGithub(true)}>
-              <span className="connector-name"><ProviderMark label="Git Hub" /><span><strong>GitHub</strong><small>Repository access for designated seats.</small></span></span>
-              <span className="connector-muted">GitHub App{githubRepos(github.status).length ? ` · ${githubRepos(github.status).length} repos` : ''}</span>
-              <span className="connector-status"><OnDot on={githubState.on} />{githubState.label}</span>
-              <span className="connector-action">Manage</span>
+            <button className="catalog-row" aria-pressed={showGithub} onClick={() => setShowGithub(true)}>
+              <ConnectorMark id="github" />
+              <span className="catalog-copy"><strong>GitHub</strong><small>GitHub App{githubRepos(github.status).length ? ` · ${githubRepos(github.status).length} repos` : ' · Repository access'}</small></span>
+              <span className="catalog-state"><OnDot on={githubState.on} />{githubState.label}</span>
             </button>
           )}
         </section>
 
         {showGithub ? (
-          <aside className="card stack" style={{ padding: 16, gap: 16 }} aria-label="GitHub setup">
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-              <ProviderMark label="Git Hub" />
-              <div className="stack" style={{ gap: 4, minWidth: 0 }}>
-                <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>Connect GitHub</h2>
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Short-lived, per-repository access through a Waypoint GitHub App.</div>
-              </div>
-              <StatusBadge on={githubState.on}>{githubState.label}</StatusBadge>
-            </div>
+          <aside className="card catalog-detail" aria-label="GitHub setup">
+            <div className="catalog-heading"><ConnectorMark id="github" /><h2>GitHub</h2></div>
+            <p>Choose which repositories seats can access. Waypoint uses short-lived GitHub App credentials.</p>
             <GitHubSetup status={github.status} setStatus={github.setStatus} reload={() => void github.reload(true)} loadError={github.error} />
           </aside>
         ) : (
-        <aside className="card stack" style={{ padding: 16, gap: 16 }} aria-label={`${activeGroup.name} setup`}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-            <ProviderMark label={activeGroup.name} />
-            <div className="stack" style={{ gap: 4, minWidth: 0 }}>
-              <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>Connect {activeGroup.name}</h2>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }}>{activeGroup.note}</div>
-            </div>
-            <StatusBadge on={groupReadiness(status, activeGroup).on}>{groupReadiness(status, activeGroup).label}</StatusBadge>
-          </div>
-
+        <aside className="card catalog-detail" aria-label={`${activeGroup.name} setup`}>
+          <div className="catalog-heading"><ConnectorMark id={activeGroup.id} /><h2>{activeGroup.name}</h2></div>
           <div className="segmented" aria-label="Connection method">
-            {activeGroup.methods.map(method => <button key={method.id} className={activeMethod.id === method.id ? 'on' : ''} onClick={() => setMethodByGroup(current => ({ ...current, [activeGroup.id]: method.id }))}>{method.label}</button>)}
+            {activeGroup.methods.map(method => <button key={method.id} aria-pressed={activeMethod.id === method.id} className={activeMethod.id === method.id ? 'on' : ''} onClick={() => setMethodByGroup(current => ({ ...current, [activeGroup.id]: method.id }))}>{method.label}</button>)}
           </div>
 
           {!runtimeRunning && <div className="empty" style={{ padding: 12, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><span>{status?.runtime.state === 'hermes_unavailable' ? "Hermes isn't installed. Install Hermes (or set HERMES_BIN), then retry." : 'Sign-in needs the CEO running.'}</span>{status?.runtime.state !== 'hermes_unavailable' && <StartCeoButton />}</div>}
 
-          <div className="provider-method-card stack" style={{ gap: 12 }}>
+          <div className="stack" style={{ gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div className="section-title">{activeMethod.label}</div>
+              <div className="section-title">Method status</div>
               <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--faint)' }}>{methodStatus(status, activeMethod.provider)}</span>
             </div>
-            <p style={smallCopyStyle}>{activeMethod.note}</p>
+            <p>{activeMethod.note}</p>
             {activeMethod.id === 'subscription' ? (
-              activeMethodReady ? <div className="stack" style={{ gap: 8 }}><div style={{ fontSize: 12.5, color: 'var(--text-3)' }}>Connected.</div><button className="btn btn-ghost" disabled={!!busy || !runtimeRunning} onClick={startProviderLogin}>Reconnect</button></div> : <button className="btn btn-primary" disabled={!!busy || !runtimeRunning} onClick={startProviderLogin}>Sign in</button>
+              activeMethodReady ? <button className="btn btn-ghost" disabled={!!busy || !runtimeRunning} onClick={startProviderLogin}>Reconnect</button> : <button className="btn btn-primary" disabled={!!busy || !runtimeRunning} onClick={startProviderLogin}>Sign in</button>
             ) : (
               <>
                 <input
@@ -238,10 +221,11 @@ export function ConnectorsView() {
                   value={keys[activeMethod.provider] || ''}
                   onChange={e => setKeys(k => ({ ...k, [activeMethod.provider]: e.target.value }))}
                   style={inputStyle}
+                  aria-label={`${activeGroup.name} API key`}
                   placeholder="Enter API key here"
                   disabled={!!busy || !runtimeRunning}
                 />
-                <button className="btn btn-ghost" disabled={!!busy || !runtimeRunning || !keys[activeMethod.provider]?.trim()} onClick={saveKey}>Save API key</button>
+                <button className="btn btn-primary" disabled={!!busy || !runtimeRunning || !keys[activeMethod.provider]?.trim()} onClick={saveKey}>Save API key</button>
               </>
             )}
           </div>
@@ -276,12 +260,14 @@ function groupReadiness(status: HermesStatus | null, group: ProviderGroup) {
 function methodStatus(status: HermesStatus | null, provider: Provider) {
   return providerReadiness(status, provider).label;
 }
-function ProviderMark({ label }: { label: string }) {
-  return <span className="provider-mark">{label.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</span>;
+function ConnectorMark({ id }: { id: ProviderGroupId | 'github' }) {
+  return (
+    <span className="catalog-mark" aria-hidden="true">
+      {id === 'github' ? <MarkGithubIcon size={22} /> : <ProviderMark kind={id === 'openai' ? 'codex' : 'claude'} size={22} />}
+    </span>
+  );
 }
-function StatusBadge({ on, children }: { on: boolean; children: string }) {
-  return <span className="status-badge" style={{ color: on ? 'var(--text-3)' : 'var(--faint)' }}><OnDot on={on} />{children}</span>;
-}
+
 function providerLabel(provider: string) {
   if (provider === 'openai-codex' || provider === 'openai-api') return 'OpenAI';
   if (provider === 'anthropic') return 'Anthropic';
@@ -289,4 +275,3 @@ function providerLabel(provider: string) {
 }
 
 const inputStyle = { background: 'var(--well)', border: '1px solid var(--border-3)', borderRadius: 8, color: 'var(--text)', padding: '10px 12px', font: '400 12.5px var(--mono)', minWidth: 0 } as const;
-const smallCopyStyle = { margin: 0, fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.45 } as const;
