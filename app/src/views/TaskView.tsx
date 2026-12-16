@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, recent, type BoardTaskLink, type OrgSeat } from '../api';
-import { useSplitCols } from '../components/layout';
 import { AssigneeSelect, ProjectSelect } from '../components/TaskFields';
 import { SeatFeedback } from '../components/SeatFeedback';
 import { formatDateTime, TaskThread, useTaskActions, useTaskDetail } from '../components/TaskThread';
@@ -27,7 +26,6 @@ function TaskLinks({ title, links }: { title: string; links: BoardTaskLink[] }) 
 
 export function TaskView({ id }: { id: string }) {
   const nav = useNavigate();
-  const splitCols = useSplitCols();
   const { state: appState, setCeoThread, setPane, loadBoard } = useStore();
   const { load, setLoad, loadTask, activity } = useTaskDetail(id);
   const actions = useTaskActions(load.status === 'ready' ? load.task : null, setLoad);
@@ -66,7 +64,7 @@ export function TaskView({ id }: { id: string }) {
         </div>
       </div>
 
-      <div className="split" style={{ gridTemplateColumns: splitCols, gap: 36 }}>
+      <div className="split">
         <TaskThread task={task} activity={activity} actions={actions}>
           {feedback && task.assignee && <SeatFeedback seat={task.assignee} taskRef={ref} onClose={() => setFeedback(false)} onSent={() => void loadTask()} />}
         </TaskThread>

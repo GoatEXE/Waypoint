@@ -7,7 +7,6 @@ import { Header } from './components/Header';
 import { DryRunBanner } from './components/DryRunBanner';
 import { RuntimeBanner } from './components/RuntimeBanner';
 import { RightPane } from './components/RightPane';
-import { PANE_EXIT_MS } from './components/layout';
 import { Modal } from './components/Modal';
 import { MissionView } from './views/MissionView';
 import { DashboardView } from './views/DashboardView';
@@ -72,7 +71,7 @@ export function App() {
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => { mainRef.current?.scrollTo(0, 0); }, [pathname]);
-  const paneShown = usePresence(state.pane.open, PANE_EXIT_MS);
+  const paneShown = usePresence(state.pane.open);
 
   if (!state.org.loaded || !state.user.loaded) return null;
   if (!state.org.configured && !state.org.error) return <OrgSetupView />;
@@ -99,12 +98,17 @@ export function App() {
   );
 }
 
-function usePresence(open: boolean, exitMs: number) {
+function usePresence(open: boolean) {
   const [shown, setShown] = useState(open);
   useEffect(() => {
     if (open) { setShown(true); return; }
-    const timer = window.setTimeout(() => setShown(false), exitMs);
-    return () => window.clearTimeout(timer);
-  }, [open, exitMs]);
+    const transitions = document.querySelector('.pane.closing')?.getAnimations() ?? [];
+    if (!transitions.length) { setShown(false); return; }
+    let cancelled = false;
+    void Promise.allSettled(transitions.map(t => t.finished)).then(() => {
+      if (!cancelled) setShown(false);
+    });
+    return () => { cancelled = true; };
+  }, [open]);
   return open || shown;
 }
