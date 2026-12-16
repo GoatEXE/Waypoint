@@ -157,18 +157,9 @@ button.brand:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px
 .sb-meta { margin-left: auto; font: 400 11px var(--mono); color: var(--fainter); }
 .sb-name { font-family: var(--mono); font-size: 12px; }
 .sb-seat-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.sb-mission { display: flex; align-items: center; border-radius: 6px; }
-.sb-mission:hover, .sb-mission.active { background: var(--hover); }
-.sb-mission.draggable { cursor: grab; }
-.sb-mission-group { position: relative; }
-.sb-mission-group.dragging { opacity: .45; }
-.sb-mission-group.drop-before::before, .sb-mission-group.drop-after::after { content: ''; position: absolute; left: 8px; right: 8px; height: 2px; border-radius: 1px; background: var(--acc); pointer-events: none; }
-.sb-mission-group.drop-before::before { top: -1px; }
-.sb-mission-group.drop-after::after { bottom: -1px; }
 .sb-caret { width: 24px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; background: transparent; border: none; color: var(--faint); cursor: pointer; font-size: 10px; padding: 0 0 0 4px; }
 .sb-caret:hover { color: var(--text); }
 .sb-caret span { display: inline-block; transition: transform .15s; }
-.sb-mission-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 7px 8px 7px 2px; cursor: pointer; color: var(--text); }
 .diamond { width: 7px; height: 7px; border-radius: 2px; background: var(--acc); transform: rotate(45deg); flex: none; }
 .sb-children { animation: wp-enter 160ms ease-out; display: flex; flex-direction: column; gap: 1px; margin-left: 15px; padding-left: 8px; border-left: 1px solid var(--border); }
 .sb-children .sb-item { color: var(--muted); }
@@ -305,8 +296,6 @@ button.brand:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px
 .group-head .sub { font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .group-head .count { margin-left: auto; font: 400 11.5px var(--mono); color: var(--fainter); }
 
-.mission-h1 { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 500; letter-spacing: -0.025em; text-wrap: balance; }
-.mission-lede { margin: 0; max-width: 620px; color: var(--text-4); font-size: 15px; line-height: 1.55; text-wrap: pretty; }
 .needs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 .need { padding: 14px 16px; border: 1px solid color-mix(in oklch, var(--acc) 28%, transparent); background: var(--acc-wash); border-radius: 10px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
 .need:hover { background: color-mix(in oklch, var(--acc) 10%, transparent); }

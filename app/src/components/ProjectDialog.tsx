@@ -1,59 +1,41 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, type GitHubStatus } from '../api';
+import { api, type Project } from '../api';
 import { useStore } from '../store';
-import { RepoSelect } from './RepoSelect';
-import { errorText } from '../runtimeHealth';
 
-export function ProjectDialog() {
-  const { state, closeModal, loadProjects, flash } = useStore();
-  const nav = useNavigate();
-  const mission = state.missions.missions.find(m => m.id === state.projectMission);
+export function ProjectForm({ onCreated, cancel }: { onCreated: (p: Project) => void; cancel: () => void }) {
+  const { loadProjects } = useStore();
   const [name, setName] = useState('');
-  const [repo, setRepo] = useState('');
-  const [github, setGithub] = useState<GitHubStatus | null>(null);
+  const [purpose, setPurpose] = useState('');
+  const [directory, setDirectory] = useState('');
+  const [root, setRoot] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => { api.githubStatus().then(setGithub).catch(() => setGithub({ connected: false, app: null, installUrl: null, installations: [] })); }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) closeModal(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [busy, closeModal]);
-
-  const submit = async () => {
-    if (!name.trim() || !repo.trim() || busy || !mission) return;
-    setBusy(true); setError('');
+  useEffect(() => { api.projectRoot().then(r => setRoot(r.root)).catch(e => setError(e.message)); }, []);
+  return <form className="stack" style={{ gap: 14 }} onSubmit={async e => {
+    e.preventDefault();
+    if (busy || !name.trim()) return;
+    setBusy(true);
     try {
-      const project = await api.createProject({ name: name.trim(), missionId: mission.id, repo: repo.trim() });
+      const p = await api.createProject({ name: name.trim(), purpose: purpose.trim(), directory: directory.trim() });
       await loadProjects();
-      closeModal();
-      flash(`Added ${project.name} to ${mission.title}`);
-      nav('/projects/' + project.id);
-    } catch (e) { setError(errorText(e)); setBusy(false); }
-  };
+      onCreated(p);
+    } catch (err) { setError(String(err)); setBusy(false); }
+  }}>
+    <h2>Create project</h2>
+    <label className="field">Name<input autoFocus required maxLength={80} className="input" value={name} onChange={e => setName(e.target.value)} /></label>
+    <label className="field">Purpose<textarea className="input" rows={3} value={purpose} onChange={e => setPurpose(e.target.value)} /></label>
+    <label className="field">Existing directory (optional)<input className="input" placeholder="Absolute directory path" value={directory} onChange={e => setDirectory(e.target.value)} /></label>
+    <p className="field-hint" style={{ overflowWrap: 'anywhere' }}>{directory.trim() ? 'Use this folder in place. No files will be copied.' : 'New folder · ' + root + '/' + (name || 'Project name')}</p>
+    {error && <div role="alert">{error}</div>}
+    <div style={{ display: 'flex', gap: 8 }}><button type="button" className="btn btn-ghost" disabled={busy} onClick={cancel}>Cancel</button><button className="btn btn-primary" disabled={busy || !name.trim()}>Create project</button></div>
+  </form>;
+}
 
-  return (
-    <div className="scrim" onMouseDown={e => { if (e.target === e.currentTarget && !busy) closeModal(); }}>
-      <form className="modal" style={{ padding: 22, gap: 16 }} onSubmit={e => { e.preventDefault(); void submit(); }}>
-        <div className="stack" style={{ gap: 6 }}>
-          <div className="eyebrow">NEW PROJECT · {mission ? mission.title.toUpperCase() : 'NO MISSION'}</div>
-          <h2 className="h1" style={{ fontSize: 20 }}>Add a project</h2>
-        </div>
-        {!mission && <div role="alert" className="form-error">Open a mission and add the project from there.</div>}
-        <label className="field"><span className="field-label">Project name</span>
-          <input className="input" value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="Goat Ops" disabled={busy} />
-        </label>
-        <div className="field"><span className="field-label">GitHub repository</span>
-          <RepoSelect value={repo} onChange={setRepo} github={github} disabled={busy} />
-        </div>
-        {error && <div role="alert" className="form-error">{error}</div>}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={closeModal}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !name.trim() || !repo.trim() || !mission}>{busy ? 'Adding…' : 'Add project'}</button>
-        </div>
-      </form>
-    </div>
-  );
+export function ProjectDialog() {
+  const { closeModal } = useStore();
+  const nav = useNavigate();
+  return <div className="scrim"><div className="modal" role="dialog" aria-modal="true" aria-label="Create project" style={{ padding: 22 }}>
+    <ProjectForm cancel={closeModal} onCreated={p => { closeModal(); nav('/projects/' + p.id); }} />
+  </div></div>;
 }

@@ -14,7 +14,7 @@ export function HelpView() {
 
       <section className="card stack" style={{ padding: 16, gap: 10 }}>
         <h2 style={{ fontSize: 15, fontWeight: 500, margin: 0 }}>Onboard with {ceoName}</h2>
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{ceoName} interviews you about what you're working on, then proposes a mission and the seats to hire. Run it again any time your goals change.</p>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{ceoName} interviews you about what you're working on, then proposes a project and the seats to hire. Run it again any time your goals change.</p>
         <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} disabled={state.ceo.sending} onClick={() => { setCeoThread('general'); void sendCeoMessage(ONBOARDING_KICKOFF, true); }}>Start onboarding</button>
       </section>
 

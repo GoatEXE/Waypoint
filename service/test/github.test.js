@@ -83,6 +83,7 @@ test('repo tokens are scoped to one repository and cached', async () => {
 test('the bridge token gets GitHub tokens only for project repositories', async () => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'waypoint-github-http-'));
   const app = await createApp({ DATA_DIR: dataDir, HERMES_AUTO_START: 'false', LOG_LEVEL: 'error' });
+  await app.store.setProjectRoot(path.join(dataDir, "projects"));
   app.github.fetch = fakeGitHub([]);
   await new Promise((resolve) => app.bridgeServer.listen(0, '127.0.0.1', resolve));
   const bridge = `http://127.0.0.1:${app.bridgeServer.address().port}/bridge/tools`;
@@ -104,20 +105,4 @@ test('the bridge token gets GitHub tokens only for project repositories', async 
     assert.match(ambiguous.body.error.message, /Available: acme\/site, acme\/docs/);
     assert.equal((await tool(ceo, { repo: 'acme/elsewhere' })).status, 403);
   } finally { await new Promise((resolve) => app.bridgeServer.close(resolve)); }
-});
-test('projects belong to missions and validate the mission', async () => {
-  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'waypoint-project-mission-'));
-  const app = await createApp({ DATA_DIR: dataDir, HERMES_AUTO_START: 'false', LOG_LEVEL: 'error' });
-  const { mission } = await app.store.createMission({ title: 'Ship v1' }, { source: 'app' });
-  const project = await app.store.createProject({ name: 'Goat Ops', missionId: mission.id, repo: 'GoatEXE/goat-ops' });
-  assert.equal(project.missionId, mission.id);
-  assert.equal((await app.store.updateProject(project.id, { missionId: null })).missionId, null);
-  await assert.rejects(app.store.createProject({ name: 'Bad', missionId: 'mission_00000000-0000-4000-8000-000000000000' }), /does not match a stored mission/);
-  await assert.rejects(app.store.createProject({ name: 'Goat ops' }), /already exists/);
-  assert.deepEqual(await app.store.deleteProject(project.id), { deleted: true, projectId: project.id });
-  const general = await app.store.ensureGeneralProject();
-  assert.deepEqual(await app.store.listProjects(), [general], 'only the General project is left');
-  assert.equal((await app.store.ensureGeneralProject()).id, general.id, 'General is created once');
-  assert.equal(general.repo, null);
-  await assert.rejects(app.store.deleteProject(general.id), /can't be deleted/);
 });

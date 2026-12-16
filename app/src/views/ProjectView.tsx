@@ -7,24 +7,20 @@ import { errorText } from '../runtimeHealth';
 import { ProjectTaskList, StatusCounts } from '../components/ProjectTasks';
 import { projectTasks } from '../projectProgress';
 import { NewTaskDialog } from './TasksView';
-import { missionPath } from '../missionsModel';
 import type { OrgSeat } from '../api';
 
 function ProjectSettings({ project, github, onSaved, onCancel }: { project: Project; github: GitHubStatus | null; onSaved: () => void; onCancel: () => void }) {
-  const { state } = useStore();
   const [name, setName] = useState(project.name);
-  const savedMission = state.missions.missions.some(m => m.id === project.missionId) ? project.missionId || '' : '';
-  const [missionId, setMissionId] = useState(savedMission);
   const [repo, setRepo] = useState(project.repo || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const dirty = name.trim() !== project.name || missionId !== savedMission || repo !== (project.repo || '');
+  const dirty = name.trim() !== project.name || repo !== (project.repo || '');
 
   const save = async () => {
     setBusy(true); setError('');
     if (!dirty) { onCancel(); setBusy(false); return; }
     try {
-      await api.updateProject(project.id, { name: name.trim(), missionId: missionId || null, repo: repo.trim() || null });
+      await api.updateProject(project.id, { name: name.trim(), repo: repo.trim() || null });
       onSaved();
     } catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
@@ -35,12 +31,6 @@ function ProjectSettings({ project, github, onSaved, onCancel }: { project: Proj
       <div className="task-field-grid">
         <label className="field"><span className="field-label">Name</span>
           <input className="input" value={name} maxLength={80} onChange={e => setName(e.target.value)} />
-        </label>
-        <label className="field"><span className="field-label">Mission</span>
-          <select className="input" value={missionId} onChange={e => setMissionId(e.target.value)}>
-            <option value="">Not in a mission</option>
-            {state.missions.missions.map(m => <option key={m.id} value={m.id}>{m.title}</option>)}
-          </select>
         </label>
         <div className="field"><span className="field-label">GitHub repository</span>
           <RepoSelect value={repo} onChange={setRepo} github={github} />
@@ -72,11 +62,10 @@ export function ProjectView({ id }: { id: string }) {
   if (!project) {
     return <div className="page" style={{ maxWidth: 920, gap: 12 }}><div className="eyebrow">PROJECT</div><h1 className="h1">{state.projects.length ? 'Project not found' : 'Loading project…'}</h1></div>;
   }
-  const mission = state.missions.missions.find(m => m.id === project.missionId);
   const tasks = projectTasks(state.board, [project.id]);
   const remove = async () => {
     setDeleting(true);
-    try { await api.deleteProject(project.id); await loadProjects(); flash(`Deleted ${project.name}`); nav(mission ? missionPath(mission.id) : '/'); }
+    try { await api.deleteProject(project.id); await loadProjects(); flash(`Deleted ${project.name}`); nav('/projects'); }
     catch (e) { flash(errorText(e)); setDeleting(false); }
   };
 
@@ -88,8 +77,8 @@ export function ProjectView({ id }: { id: string }) {
         <div className="stack danger-zone" style={{ gap: 12 }}>
           <div className="section-title">Danger zone</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13, color: 'var(--muted)', flex: 1 }}>{project.general ? `${project.name} holds work without a repository, so it can't be deleted.` : 'Deleting removes the project from Waypoint. The GitHub repository and its tasks stay.'}</span>
-            {project.general ? null : confirmDelete
+            <span style={{ fontSize: 13, color: 'var(--muted)', flex: 1 }}>Removing this project leaves its directory, repository and task history in place.</span>
+            {confirmDelete
               ? <span style={{ display: 'flex', gap: 8 }}><button className="btn btn-ghost" disabled={deleting} onClick={() => setConfirmDelete(false)}>Cancel</button><button className="btn btn-primary" disabled={deleting} onClick={() => void remove()}>{deleting ? 'Deleting…' : `Delete ${project.name}`}</button></span>
               : <button className="btn btn-ghost danger" type="button" onClick={() => setConfirmDelete(true)}>Delete project</button>}
           </div>
@@ -104,12 +93,18 @@ export function ProjectView({ id }: { id: string }) {
         <div className="eyebrow">PROJECT</div>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
           <h1 className="h1">{project.name}</h1>
+          <button className="btn btn-ghost" onClick={async () => {
+            if (!project.archived && !window.confirm('Archive ' + project.name + '? Active tasks and routines will pause. New work will be blocked. Files, conversations, tasks and artifacts stay available. Resume routines manually after restoring.')) return;
+            try { await api.updateProject(id, { archived: !project.archived }); }
+            catch (err) { flash(errorText(err)); }
+            finally { await loadProjects(); }
+          }}>{project.archived ? 'Restore' : 'Archive'}</button>
           <button type="button" className="icon-btn" style={{ marginTop: 2 }} title="Edit project" aria-label="Edit project" onClick={() => setEditing(true)}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
           </button>
         </div>
         <div style={{ fontSize: 12.5, color: 'var(--dim)' }}>
-          {mission ? <>Part of <span className="ul" onClick={() => nav(missionPath(mission.id))}>{mission.title}</span></> : 'Not attached to a mission'}
+          {project.directory} {project.git && ' · Git'}
           {project.repo && <> · <a href={`https://github.com/${project.repo}`} target="_blank" rel="noreferrer" className="mono">{project.repo}</a></>}
         </div>
       </div>
@@ -118,7 +113,7 @@ export function ProjectView({ id }: { id: string }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div className="section-title">Tasks</div>
           <StatusCounts tasks={tasks} />
-          <button className="btn btn-ghost sm" style={{ marginLeft: 'auto' }} onClick={() => setAdding(true)}>Add task</button>
+          <button className="btn btn-ghost sm" style={{ marginLeft: 'auto' }} disabled={project.archived} onClick={() => setAdding(true)}>Add task</button>
         </div>
         <ProjectTaskList tasks={tasks} limit={50} />
       </section>

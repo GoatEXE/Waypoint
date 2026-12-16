@@ -27,7 +27,7 @@ async function board(statuses, children = {}) {
     const [verb, ...rest] = kanban;
     if (verb === 'boards') return { code: 0, stdout: JSON.stringify([{ slug: 'default' }]) };
     if (verb === 'list') return { code: 0, stdout: JSON.stringify(Object.keys(statuses).map((id) => ({ id, title: id, status: statuses[id] }))) };
-    if (verb === 'show') return { code: 0, stdout: JSON.stringify({ task: { id: rest[0], title: rest[0], status: statuses[rest[0]], project_id: rest[0] === 't_aaaaaaaa' ? 'p_site' : null }, comments: [], events: [], parents: [], children: children[rest[0]] || [] }) };
+    if (verb === 'show') return { code: 0, stdout: JSON.stringify({ task: { id: rest[0], title: rest[0], status: statuses[rest[0]], project_id: board === 'pod-web' ? 'p_general' : rest[0] === 't_aaaaaaaa' ? 'p_site' : null }, comments: [], events: [], parents: [], children: children[rest[0]] || [] }) };
     if (verb === 'create') return { code: 0, stdout: JSON.stringify({ id: 't_cccccccc' }) };
     return { code: 0, stdout: '' };
   };
@@ -193,10 +193,10 @@ test('a single PR opened from the task branch is linked automatically, with no b
   assert.deepEqual(JSON.parse(complete[complete.indexOf('--metadata') + 1]), { published_pr: 'https://github.com/Acme/Site/pull/21' });
 });
 
-test('every new task needs a project; General covers work without a repository', async () => {
+test('every new task needs a project; local projects work without a repository', async () => {
   const { kanban, calls } = await board({});
   withProjects(kanban);
-  await assert.rejects(kanban.create({ title: 'Loose end', assignee: 'dev' }), /Pick a project for this task\. Use General/);
+  await assert.rejects(kanban.create({ title: 'Loose end', assignee: 'dev' }), /Pick an ongoing project/);
   assert.equal(calls.filter((c) => c[0] === 'create').length, 0, 'nothing reaches Hermes without a project');
   await kanban.create({ title: 'Write the brief', assignee: 'dev', project: GENERAL.id });
   await kanban.create({ title: 'Fix the footer', assignee: 'dev', project: SITE.id });
@@ -215,7 +215,7 @@ test('a project-less task can be moved into a project without losing anything', 
   assert.match(scripts[0].script, /UPDATE tasks SET/);
   assert.doesNotMatch(scripts[0].script, /DELETE/i, 'moving never deletes task data');
   assert.equal(calls.filter((c) => ['archive', 'create'].includes(c[0])).length, 0);
-  await assert.rejects(kanban.act('t_aaaaaaaa', { action: 'project' }), /Pick a project/);
+  await assert.rejects(kanban.act('t_aaaaaaaa', { action: 'project' }), /Pick an ongoing project/);
   kanban.hermes.execPython = async () => ({ stdout: '{"error": "project_missing"}' });
   await assert.rejects(kanban.act('t_aaaaaaaa', { action: 'project', project: GENERAL.id }), /does not know this project yet/);
 });

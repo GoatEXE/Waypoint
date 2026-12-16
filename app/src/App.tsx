@@ -10,7 +10,7 @@ import { RuntimeBanner } from './components/RuntimeBanner';
 import { RightPane } from './components/RightPane';
 import { PANE_EXIT_MS } from './components/layout';
 import { Modal } from './components/Modal';
-import { MissionView } from './views/MissionView';
+import { ProjectsView } from './views/ProjectsView';
 import { DashboardView } from './views/DashboardView';
 import { BoardView } from './views/BoardView';
 import { ProjectView } from './views/ProjectView';
@@ -36,7 +36,7 @@ function View() {
   switch (r.v) {
     case 'dashboard': return <DashboardView />;
     case 'board': return <BoardView id={r.id} />;
-    case 'mission': return <MissionView key={r.id || ''} id={r.id} />;
+    case 'projects': return <ProjectsView archived={r.id === 'archived'} />;
     case 'project': return <ProjectView id={r.id!} />;
     case 'tasks': return <TasksView />;
     case 'org': return <OrgChartView />;

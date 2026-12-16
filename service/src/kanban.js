@@ -140,7 +140,7 @@ with connect_closing(board=None if p['board'] == 'default' else p['board']) as c
     if task is None:
         print(json.dumps({'error': 'task_missing'})); sys.exit(0)
     fields = {'project_id': project.id}
-    if project.primary_path and task.started_at is None and task.workspace_kind == 'scratch' and task.status in ('triage', 'todo', 'ready', 'blocked'):
+    if project.primary_path and os.path.exists(os.path.join(project.primary_path, '.git')) and task.started_at is None and task.workspace_kind == 'scratch' and task.status in ('triage', 'todo', 'ready', 'blocked'):
         fields.update(workspace_kind='worktree', workspace_path=os.path.join(project.primary_path, '.worktrees', task.id), branch_name=pdb.branch_name_for(project, task.id, title=task.title))
     with write_txn(conn):
         conn.execute('UPDATE tasks SET ' + ', '.join(k + ' = ?' for k in fields) + ' WHERE id = ?', (*fields.values(), task.id))
@@ -393,6 +393,10 @@ export class KanbanBoard {
     for (const parent of parents) args.push('--parent', parent);
     args.push('--created-by', input.createdBy === 'ceo' ? 'ceo' : 'user');
     const inherited = !input.project && parents.length ? (await this.run(['show', parents[0]], { board })).task?.project_id : null;
+    if (inherited && this.store) {
+      const parentProject = (await this.projectMap())[inherited];
+      if (!parentProject || (await this.store.getProject(parentProject)).archived) throw badRequest('Choose an ongoing project.');
+    }
     args.push('--project', inherited || (await this.hermesProject(input.project)).slug);
     const created = await this.run(args, { board });
     const id = (created.task || created).id;
@@ -401,9 +405,11 @@ export class KanbanBoard {
   }
 
   async hermesProject(projectId) {
-    if (!projectId) throw badRequest('Pick a project for this task. Use General for work without a repository.');
+    if (!projectId) throw badRequest('Pick an ongoing project for this task.');
     if (!this.projects || !this.store) throw badRequest('projects are not available');
-    const entry = await this.projects.ensure(await this.store.getProject(projectId));
+    const project = await this.store.getProject(projectId);
+    if (project.archived) throw badRequest('Restore the project before assigning work.');
+    const entry = await this.projects.ensure(project);
     if (!entry) throw lifecycleError('Hermes could not set up this project yet. Try again in a minute.');
     return entry;
   }
@@ -428,6 +434,13 @@ export class KanbanBoard {
     const { id, board } = await this.locate(ref);
     const body = text(input.text, 'comment', COMMENT_MAX);
     const before = await this.run(['show', id], { board });
+    if (this.store && ['review', 'blocked'].includes(before.task.status)) {
+      const projectId = (await this.projectMap())[before.task.project_id];
+      if (!projectId || (await this.store.getProject(projectId)).archived) {
+        await this.run(['comment', '--author', author, id, body], { json: false, board });
+        return this.show(id);
+      }
+    }
     if (before.task.status === 'review') {
       await this.run(['request-changes', id, body], { json: false, board }).catch(async (error) => {
         if (!/not in an active review run/i.test(error?.message || '')) throw error;
@@ -447,6 +460,10 @@ export class KanbanBoard {
     const { id, board } = await this.locate(ref);
     const on = { json: false, board };
     const action = String(input.action || '');
+    if (this.store && ['unblock', 'assign'].includes(action)) {
+      const task = await this.show(id);
+      if (!task.projectId || (await this.store.getProject(task.projectId)).archived) throw badRequest('Choose an ongoing project.');
+    }
     if (action === 'complete') {
       const detail = await this.run(['show', id], { board });
       const contract = prContract(detail.task);

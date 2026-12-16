@@ -2,7 +2,7 @@
 
 Responses are JSON. Mutation requests must use `Content-Type: application/json`; requests with a foreign `Origin` header are rejected (defense in depth, not the boundary).
 
-Security boundary: the full control API (missions, Skills, Settings/provider auth, lifecycle) listens only on a host-only channel — a Windows named pipe (`\\.\pipe\waypoint-control-<hash>`) or, on macOS/Linux, `service/runtime/control/control.sock` inside a `0700` directory. Other local processes can reach loopback TCP but not that pipe/socket. The TCP port (`HOST`:`PORT`, default `127.0.0.1:3080`) serves only `POST /bridge/tools` with a constant-time bearer-token check; every other path returns `404` regardless of `Host`/`Origin`.
+Security boundary: the full control API (projects, Skills, Settings/provider auth, lifecycle) listens only on a host-only channel — a Windows named pipe (`\\.\pipe\waypoint-control-<hash>`) or, on macOS/Linux, `service/runtime/control/control.sock` inside a `0700` directory. Other local processes can reach loopback TCP but not that pipe/socket. The TCP port (`HOST`:`PORT`, default `127.0.0.1:3080`) serves only `POST /bridge/tools` with a constant-time bearer-token check; every other path returns `404` regardless of `Host`/`Origin`.
 
 The browser reaches the control API through the app's Vite server at `/api/*`, which forwards to the pipe/socket only for requests carrying a valid `waypoint_session` cookie (`HttpOnly; SameSite=Strict`). A host process mints that cookie: `cd app && npm run open` writes a one-time, 2-minute sign-in code into `service/runtime/control/` and opens `/__waypoint/session?code=...`, which sets the cookie and redirects to `/`. For a browser the launcher can't open (for example an embedded/managed tab), pair it instead: open `http://127.0.0.1:5173/__waypoint/pair` in that browser. It gets an HttpOnly pairing cookie and the page shows only a non-secret fingerprint such as `ABCD-1234`. Then, on the host, run `cd app && npm run approve -- ABCD-1234`; the page signs in and redirects to `/` within a few seconds. Pairings expire after 5 minutes and work once; at most 10 can be pending. Any local process can create pairings, but only a host process with access to the control channel can approve one, and approval is bound to the fingerprint the user sees. Only SHA-256 hashes of codes/sessions are stored; sessions last 30 days. `/api` without a valid session returns `403 session_required`. Override paths with `WAYPOINT_CONTROL_DIR` / `WAYPOINT_CONTROL_SOCKET` (both the service and the app read them).
 
@@ -14,8 +14,7 @@ The only route on the TCP listener, for the CEO. Body: `{ "tool": "...", "args":
 
 - `health {}`
 - `github_token { repo? }`: see GitHub below.
-- `list_missions {}`, `create_mission { title, outcome?, target?, taskId? }`, `link_mission { missionId, taskId }`, `update_mission { missionId, status }`. Missions created here are recorded with `source: "ceo"`.
-- `list_projects {}`, `create_project { name, missionId?, repo? }`.
+- `list_projects {}`, `create_project { name, purpose?, repo? }`.
 - `list_tasks {}`: every live board's tasks as `{ id, ref, board, title, status, assignee }`, so the CEO can map the refs the user sees to board ids.
 - `list_pods {}`, `create_pod { name, purpose?, seats, durable? }`, `close_pod { pod }`: see Pods below.
 
@@ -86,7 +85,7 @@ Returns sanitized CEO runtime status: Waypoint's Hermes home, gateway running st
 
 ## CEO conversation threads
 
-The CEO home is seeded with a `waypoint-onboarding` skill alongside the bridge skill. It interviews the user on purpose, core principles, approval points, and workflow, saves the confirmed summary to Hermes memory, proposes and (after approval) hires seats, and puts the first task on the board, with approval at each step. The Organization page's Onboard button starts it in the General thread.
+The waypoint-onboarding skill interviews the user and suggests a project and team. Delegation requires approval. Resumed interviews check existing projects and tasks before creating work.
 
 The CEO conversation is split into threads: `general` plus one thread per board task, keyed by the task's board id. Each thread is its own Hermes session. Only one CEO turn runs at a time across all threads.
 
@@ -162,19 +161,9 @@ The CEO's skill keeps single-seat work on the main board, and work that needs di
 
 Tasks carry the `board` they live on. `GET /tasks` covers every live board, and `POST /tasks` takes an optional `board`. Refs remember each task's board, so every task route works for pod tasks too.
 
-## Missions
-
-Missions have a workflow `status`: `backlog`, `todo`, `in_progress`, `in_review`, `done`, or `canceled`. A mission may link one board task (`taskId`, a `t_<hex>` id).
-
-- `GET /missions` returns `{ "missions": [...] }`, newest first. `GET /missions/:missionId` reads one.
-- `POST /missions` takes `title` (required, max 120 characters), optional `outcome` (max 1000), `target` (`YYYY-MM-DD`), and `taskId`. It is idempotent by title (case-insensitive): repeating a title with the same link returns the existing mission with `200`; a new mission returns `201`; the same title with a different link returns `409`.
-- `PATCH /missions/:missionId` takes any of `title`, `outcome`, `target`, and `status` (for example `{ "status": "in_review" }`). It validates the status transition, and a title already used by another mission returns `409`.
-- `POST /missions/:missionId/links` takes `{ taskId }`. Replacing a different existing link returns `409`.
-- `DELETE /missions/:missionId` removes only the mission; its task stays on the board.
-
 ## Projects
 
-`GET /projects` returns `{ "projects": [...] }` sorted by name. `POST /projects` takes `{ name, missionId?, repo? }` (name 1–80 characters, unique ignoring case; `missionId` must be a stored mission; `repo` is `owner/name` on GitHub) and returns the project with its `project_<uuid>` id. `GET`, `PATCH`, and `DELETE /projects/:id` read, update, and remove one project. A `General` project (`general: true`, no repo) always exists for work without a repository and can't be deleted.
+`GET /projects` lists projects by name. `POST /projects` accepts a unique name, optional purpose, optional existing absolute directory and optional GitHub repo. Without a directory the service creates a folder under the root configured by GET or PUT /project-root using { root }. It defaults to ~/Waypoint/Projects. An existing folder is used in place. PATCH /projects/:id accepts name, purpose, repo and archived. Archive pauses active work. DELETE removes the record. Neither operation removes files. There is no migration of legacy mission relationships.
 
 ## Error shape
 
@@ -197,7 +186,7 @@ Errors are structured and omit stack traces and secrets:
 
 ### Projects on the board
 
-Every Waypoint project gets a matching Hermes project (slug `wp-<id>`). For a project with a GitHub repo, Waypoint clones the repo into `<hermes-home>/repos/<owner>/<name>` and makes it the project's folder; a project without a repo has no folder. It does this when the project is created or its repo changes, and for existing projects when the CEO starts. The Hermes projects are copied into every seat's profile so seats can name them too. `POST /tasks` creates the task with `--project <slug>`, so in a project with a repo the seat works in its own git worktree and branch of that repo. The main board and every pod board are bound to the General project, so a task created directly in Hermes without a project (by the CEO or a seat) still lands in General rather than nowhere, and `kanban_create` from a seat inherits the seat's own task's project. Tasks made before this rule show as Unassigned in the app until they are moved into a project. Tasks report `projectId` (the Waypoint project). The CEO's `list_projects` bridge tool returns `hermesProject` so it can pass `project` to `kanban_create`.
+Hermes receives the local directory as the project folder. The service maps the Waypoint ID to its Hermes slug and mirrors project registrations to seats. Every new assignment needs an ongoing project. General remains a chat label only.
 
 ### Developer mode
 

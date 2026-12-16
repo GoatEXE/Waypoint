@@ -4,11 +4,6 @@ import path from 'node:path';
 import { lifecycleError, runtimeFailure } from './errors.js';
 
 
-const SCOPE_BOARD_SCRIPT = `import sys
-from hermes_cli import kanban_db as kb
-if not (kb.read_board_metadata(sys.argv[1]).get('project_id') or '').strip():
-    kb.write_board_metadata(sys.argv[1], project_id=sys.argv[2])`;
-
 const MIRROR_SCRIPT = `import os, sys
 from pathlib import Path
 from hermes_cli import projects_db as pdb
@@ -89,8 +84,8 @@ export class ProjectSync {
     const slug = hermesSlug(project.id);
     const known = (await this.read())[project.id];
     if (known?.repo === project.repo && known.hermesId) return known;
-    const folder = project.repo ? this.repoPath(project.repo) : null;
-    if (folder) await this.clone(folder, project.repo);
+    const folder = project.directory || (project.repo ? this.repoPath(project.repo) : null);
+    if (folder && !project.directory) await this.clone(folder, project.repo);
     let shown = await this.exec(['project', 'show', slug]).catch(() => '');
     if (!shown) {
       await this.exec(['project', 'create', project.name, ...(folder ? [folder] : []), '--slug', slug]);
@@ -116,23 +111,14 @@ export class ProjectSync {
   }
 
   async syncAll() {
-    for (const project of await this.store.listProjects()) await this.ensure(project).catch((error) => this.logger?.warn?.('hermes_project_sync_failed', { message: error.message }));
+    for (const project of await this.store.listProjects()) if (!project.archived) await this.ensure(project).catch((error) => this.logger?.warn?.('hermes_project_sync_failed', { message: error.message }));
     await this.mirror();
-    await this.scopeBoard('default').catch((error) => this.logger?.warn?.('hermes_board_scope_failed', { message: error.message }));
   }
 
   async mirror({ ifStaleMs = 0 } = {}) {
     if (ifStaleMs && Date.now() - (this.mirroredAt || 0) < ifStaleMs) return;
     this.mirroredAt = Date.now();
     await this.python(MIRROR_SCRIPT).catch((error) => this.logger?.warn?.('hermes_project_mirror_failed', { message: error.message }));
-  }
-
-  async scopeBoard(board) {
-    const entry = await this.ensure(await this.store.ensureGeneralProject());
-    if (!entry) return null;
-    await this.python(SCOPE_BOARD_SCRIPT, [board, entry.hermesId]);
-    await this.mirror();
-    return entry;
   }
 
   async byHermesId() {

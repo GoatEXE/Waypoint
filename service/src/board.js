@@ -54,7 +54,7 @@ You may respond once: add something, push back on a point, or change your positi
 export function chairPrompt(meeting) {
   return `You are chairing a board meeting as CEO. The members have spoken, and the full meeting is below.
 
-Write the board's answer to the user: the decision or recommendation, the reasoning, and where members disagreed. If the meeting settled on work, create it now the usual way: tasks on the board assigned to the seats whose roles fit, a new project with create_project when the work needs its own repository or home, and a mission when it is a larger outcome. Name every task by ref and every project or mission you created. If the decision needs the user's approval before work starts, say what you would create and ask instead.
+Write the board's answer to the user: the decision or recommendation, the reasoning, and where members disagreed. If the meeting settled on work, create it now the usual way: tasks on the board assigned to the seats whose roles fit in the confirmed ongoing project. If no project is confirmed, propose one and wait for approval before using create_project. Name every task by ref and every project you created. If the decision needs the user's approval before work starts, say what you would create and ask instead.
 
 Meeting:
 

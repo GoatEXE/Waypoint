@@ -7,7 +7,7 @@ Waypoint is an early foundation for a Hermes-based delegation system. The Electr
 - A Hermes CEO runs the organization. It runs on Hermes installed on this computer, with its own Hermes home, separate from any Hermes you use yourself. Seats are Hermes profiles in the same install; the user or the CEO hires them.
 - Work is a Hermes kanban board. The gateway dispatcher starts assigned tasks on their seats. Waypoint shows the board, a GitHub-style thread per task, and an inbox of tasks waiting on you.
 - You talk to the CEO directly, in a General thread or a thread per task.
-- Missions and projects (GitHub repositories) are stored by the service and reachable by the CEO through a token-protected bridge.
+- Projects with local folders and optional GitHub repositories are stored by the service and reachable by the CEO through a token-protected bridge.
 - Settings / Models handles CEO provider login and model; the Skills page enables or disables CEO skills.
 
 Current limits (details in `docs/status-and-limitations.md`):
@@ -75,6 +75,6 @@ The pieces still run on their own: `npm start` in `service/`, `npm run dev` in `
 
 ## Important docs
 
-- `docs/api.md` - service endpoints (seats, task board, CEO, missions, projects), error shape, and the control/bridge security boundary.
+- `docs/api.md` - service endpoints (seats, task board, CEO, projects), error shape, and the control/bridge security boundary.
 - `docs/hermes-findings.md` - official Hermes documentation findings and discrepancies.
 - `docs/status-and-limitations.md` - implemented status and precise limits.
