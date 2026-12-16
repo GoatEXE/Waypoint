@@ -1,0 +1,8 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 334" role="img" aria-label="Brief complete. Invitations and Support rota are ready. Launch waits on both.">
+<defs><marker id="a" orient="auto" markerWidth="8" markerHeight="8" refX="7" refY="4"><path fill="#8fb6dc" d="M0 0L8 4 0 8Z"/></marker><pattern id="stars" width="89" height="67" patternUnits="userSpaceOnUse"><circle cx="12" cy="44" r="1" fill="#364660"/><circle cx="60" cy="17" r=".7" fill="#667490"/></pattern></defs>
+<rect width="780" height="334" rx="16" fill="#0e121c"/><rect width="780" height="334" fill="url(#stars)"/>
+<g stroke="#8fb6dc" stroke-width="1.6" marker-end="url(#a)"><path d="M143 159L331 88"/><path d="M143 172L331 235"/><path d="M384 88L603 157"/><path d="M384 235L603 173"/></g>
+<circle cx="121" cy="165" r="13" fill="#68d6ac"/><path d="M114 165l5 5 9-11" fill="none" stroke="#10252c" stroke-width="3"/>
+<g fill="#8ec9ff" stroke="#284665" stroke-width="6"><circle cx="358" cy="80" r="12"/><circle cx="358" cy="244" r="12"/></g>
+<path d="M629 148l17 17-17 17-17-17Z" fill="#382c21" stroke="#f4c68d" stroke-width="2"/>
+<g font-family="Segoe UI, sans-serif" font-size="16" fill="#e3ecff" text-anchor="middle"><text x="121" y="207">Brief · Done</text><text x="358" y="46">Invitations · Ready</text><text x="358" y="289">Support rota · Ready</text><text x="629" y="207">Launch · Blocked</text></g></svg>
