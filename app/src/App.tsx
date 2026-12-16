@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { parseRoute } from './routes';
 import { useStore } from './store';
@@ -100,7 +100,7 @@ export function App() {
 
 function usePresence(open: boolean) {
   const [shown, setShown] = useState(open);
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (open) { setShown(true); return; }
     const transitions = document.querySelector('.pane.closing')?.getAnimations() ?? [];
     if (!transitions.length) { setShown(false); return; }
