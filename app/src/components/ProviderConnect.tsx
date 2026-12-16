@@ -42,11 +42,11 @@ export function ProviderConnect({ onChange, ceoName, initial }: { onChange: (pro
     const request = ++discovery.current;
     try {
       const response = await fetch('/api/desktop/providers', { cache: 'no-store' });
-      if (response.ok) {
-        const result = await response.json();
-        if (request === discovery.current) setInstalled({ codex: result.codex === true, claude: result.claude === true });
-      }
-    } catch {}
+      const result = response.ok ? await response.json() : null;
+      if (request === discovery.current) setInstalled({ codex: result?.codex === true, claude: result?.claude === true });
+    } catch {
+      if (request === discovery.current) setInstalled({ codex: false, claude: false });
+    }
   };
 
   const loadStatus = async (fresh = false) => {
