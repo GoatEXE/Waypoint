@@ -87,7 +87,8 @@ function useAppStore() {
   }, [state]);
 
   const toastTimer = useRef<number>();
-  const ceoSendingRef = useRef(false);
+  const ceoSendingRef = useRef(new Set<string>());
+  const failedTurns = useRef(new Map<string, Pick<CeoState, 'failedMessage' | 'failedAttachments' | 'sendError'>>());
   const ceoSendVersionRef = useRef(0);
   const ceoThreadRef = useRef(state.ceoThread);
   ceoThreadRef.current = state.ceoThread;
@@ -219,23 +220,26 @@ function useAppStore() {
         set(s => ceoSendVersionRef.current === sendVersion && s.ceoThread === thread ? { ceo: ceoLoadFailed(s.ceo, errorText(err)) } : {});
       }
     },
+    forgetCeoTurn: (thread: string) => failedTurns.current.delete(thread),
     setCeoThread: (thread: string) => {
       if (thread === ceoThreadRef.current) return false;
       ceoThreadRef.current = thread;
-      ceoSendVersionRef.current += 1;
-      set({ ceoThread: thread, ceo: { ...emptyCeoState, loading: true } });
+      const version = ++ceoSendVersionRef.current;
+      set({ ceoThread: thread, ceo: { ...emptyCeoState, ...failedTurns.current.get(thread), loading: true } });
       void api.ceoConversation(thread)
-        .then(conversation => set(s => s.ceoThread === thread ? { ceo: ceoLoadSucceeded(s.ceo, conversation) } : {}))
-        .catch(err => set(s => s.ceoThread === thread ? { ceo: ceoLoadFailed(s.ceo, errorText(err)) } : {}));
+        .then(conversation => set(s => version === ceoSendVersionRef.current && s.ceoThread === thread ? { ceo: ceoLoadSucceeded(s.ceo, conversation) } : {}))
+        .catch(err => set(s => version === ceoSendVersionRef.current && s.ceoThread === thread ? { ceo: ceoLoadFailed(s.ceo, errorText(err)) } : {}));
       return true;
     },
     sendCeoMessage: async (message: string, openPane = false, onTaskCreated?: (ref: string) => void, attachments: CeoAttachment[] = []) => {
       const text = cleanCeoMessage(message);
       if (!text && !attachments.length) return { ok: false, error: 'Message is empty' };
-      if (ceoSendingRef.current) return { ok: false, error: 'A CEO message is already sending' };
-      ceoSendingRef.current = true;
+      const thread = openPane ? 'general' : ceoThreadRef.current;
+      if (ceoSendingRef.current.has(thread)) return { ok: false, error: 'A CEO message is already sending' };
+      if (openPane) actions.setCeoThread(thread);
+      failedTurns.current.delete(thread);
+      ceoSendingRef.current.add(thread);
       ceoSendVersionRef.current += 1;
-      const thread = ceoThreadRef.current;
       let followed = false;
       const known = onTaskCreated ? api.tasks().then(r => new Set(r.tasks.map(t => t.id))).catch(() => null) : null;
       const followCreated = async () => {
@@ -243,7 +247,7 @@ function useAppStore() {
         followed = true;
         const [before, after] = await Promise.all([known, actions.loadBoard()]);
         const created = before && after?.find(t => !before.has(t.id));
-        if (created) onTaskCreated?.(created.ref || created.id);
+        if (created && ceoThreadRef.current === thread) onTaskCreated?.(created.ref || created.id);
         else followed = false;
       };
       const follow = (items: Parameters<typeof createdBoardTask>[0]) => { if (createdBoardTask(items)) void followCreated(); };
@@ -263,15 +267,20 @@ function useAppStore() {
         void actions.loadBoard();
         void actions.loadMissions();
         void actions.loadPods();
-        set(s => ({ ceo: s.ceoThread === thread ? ceoSendSucceeded(s.ceo, response) : { ...s.ceo, busyThreadId: null }, ...(openPane ? { pane: { ...s.pane, open: true, tab: 'ceo' as const, ceoList: false } } : {}) }));
+        if (ceoThreadRef.current === thread) ceoSendVersionRef.current += 1;
+        set(s => s.ceoThread === thread ? { ceo: ceoSendSucceeded(s.ceo, response) } : {});
         return { ok: true };
       } catch (err) {
         const message = errorText(err);
-        set(s => ({ ceo: s.ceoThread === thread ? ceoSendFailed(s.ceo, message) : { ...s.ceo, busyThreadId: null } }));
+        if (ceoThreadRef.current === thread) ceoSendVersionRef.current += 1;
+        const failure = { failedMessage: text, failedAttachments: attachments, sendError: message };
+        failedTurns.current.set(thread, failure);
+        set(s => s.ceoThread === thread ? { ceo: { ...ceoSendFailed(s.ceo, message), ...failure } } : {});
+        if (ceoThreadRef.current !== thread) actions.flash('A CEO reply failed. Open the conversation to review it.');
         return { ok: false, error: message };
       } finally {
         window.clearInterval(poll);
-        ceoSendingRef.current = false;
+        ceoSendingRef.current.delete(thread);
       }
     },
   }), [set]);

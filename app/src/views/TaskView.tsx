@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, recent, type BoardTaskLink, type OrgSeat } from '../api';
+import { api, recent, type CeoThread, type BoardTaskLink, type OrgSeat } from '../api';
 import { AssigneeSelect, ProjectSelect } from '../components/TaskFields';
 import { SeatFeedback } from '../components/SeatFeedback';
 import { formatDateTime, TaskThread, useTaskActions, useTaskDetail } from '../components/TaskThread';
@@ -37,7 +37,17 @@ export function TaskView({ id }: { id: string }) {
   useEffect(() => { setFeedback(false); }, [id]);
   useEffect(() => { api.orgSeats().then(r => setSeats(r.seats)).catch(() => undefined); }, []);
   const readyTaskId = load.status === 'ready' ? load.task.id : null;
-  useEffect(() => { if (readyTaskId) setCeoThread(readyTaskId); }, [readyTaskId, setCeoThread]);
+  const [chats, setChats] = useState<CeoThread[]>([]);
+  useEffect(() => {
+    if (!readyTaskId) return;
+    let active = true;
+    const refresh = () => void api.ceoThreads().then(({ threads }) => {
+      if (active) setChats(threads.filter(t => t.taskIds?.includes(readyTaskId)));
+    }).catch(() => undefined);
+    refresh();
+    window.addEventListener('chat-links', refresh);
+    return () => { active = false; window.removeEventListener('chat-links', refresh); };
+  }, [readyTaskId]);
 
   const refresh = async () => { setRefreshing(true); await Promise.all([loadTask(), loadBoard()]); setRefreshing(false); };
 
@@ -60,6 +70,9 @@ export function TaskView({ id }: { id: string }) {
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {task.assignee && <button className="btn lg btn-ghost" onClick={() => setFeedback(true)}>Feedback for {task.assignee}</button>}
+          {chats.filter(t => t.taskIds?.includes(task.id)).map(t => (
+            <button key={t.threadId} className="btn lg btn-ghost" onClick={() => { setCeoThread(t.threadId); setPane({ open: true, tab: 'ceo', ceoList: false }); }}>Chat · {t.title}</button>
+          ))}
           <button className="btn lg btn-ghost" onClick={() => { setCeoThread(task.id); setPane({ open: true, tab: 'tasks', taskView: 'ceo' }); }}>Discuss with {ceoNameOf(appState.org.organization)}</button>
         </div>
       </div>

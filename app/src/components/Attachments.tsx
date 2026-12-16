@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 import { api, attachmentUrl, type CeoAttachment } from '../api';
 import { acceptFiles, formatSize, isImageType, pastedName } from '../attachmentsModel';
 import { errorText } from '../runtimeHealth';
@@ -14,49 +14,72 @@ function readBase64(file: Blob): Promise<string> {
   });
 }
 
-export function useAttachmentDraft() {
-  const [items, setItems] = useState<DraftItem[]>([]);
+function makeDraft() {
+  let items: DraftItem[] = [];
+  const listeners = new Set<() => void>();
+  return {
+    nextKey: 0,
+    subscribe: (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    snapshot: () => items,
+    update: (change: (current: DraftItem[]) => DraftItem[]) => {
+      items = change(items);
+      listeners.forEach(fn => fn());
+    },
+  };
+}
+
+const drafts = new Map<string, ReturnType<typeof makeDraft>>();
+
+export function discardFiles(id: string) {
+  const draft = drafts.get(id);
+  for (const item of draft?.snapshot() ?? []) if (item.preview) URL.revokeObjectURL(item.preview);
+  drafts.delete(id);
+}
+
+export function useAttachmentDraft(id: string) {
+  const [draft] = useState(() => {
+    const value = drafts.get(id) ?? makeDraft();
+    drafts.set(id, value);
+    return value;
+  });
+  const items = useSyncExternalStore(draft.subscribe, draft.snapshot);
   const [notice, setNotice] = useState('');
-  const keyRef = useRef(0);
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
-  useEffect(() => () => { for (const item of itemsRef.current) if (item.preview) URL.revokeObjectURL(item.preview); }, []);
 
   const add = useCallback((list: FileList | File[] | null, pasted = false) => {
     const files = Array.from(list || []);
     if (!files.length) return;
-    const { accepted, error } = acceptFiles(itemsRef.current.length, files);
+    const { accepted, error } = acceptFiles(draft.snapshot().length, files);
     setNotice(error);
     const added = accepted.map((file, i): [DraftItem, File] => {
-      keyRef.current += 1;
-      const name = pasted ? pastedName(file, itemsRef.current.length + i) : file.name || 'file';
-      return [{ key: keyRef.current, name, size: file.size, preview: isImageType(file.type) ? URL.createObjectURL(file) : null, status: 'uploading' }, file];
+      draft.nextKey += 1;
+      const name = pasted ? pastedName(file, draft.snapshot().length + i) : file.name || 'file';
+      return [{ key: draft.nextKey, name, size: file.size, preview: isImageType(file.type) ? URL.createObjectURL(file) : null, status: 'uploading' }, file];
     });
     if (!added.length) return;
-    setItems(current => [...current, ...added.map(([item]) => item)]);
+    draft.update(current => [...current, ...added.map(([item]) => item)]);
     for (const [item, file] of added) {
-      const update = (patch: Partial<DraftItem>) => setItems(current => current.map(x => x.key === item.key ? { ...x, ...patch } : x));
+      const update = (patch: Partial<DraftItem>) => draft.update(current => current.map(x => x.key === item.key ? { ...x, ...patch } : x));
       readBase64(file)
         .then(data => api.uploadCeoAttachment(item.name, data))
         .then(attachment => update({ status: 'ready', attachment }))
         .catch(err => update({ status: 'error', error: errorText(err) }));
     }
-  }, []);
+  }, [draft]);
 
   const remove = useCallback((key: number) => {
-    setItems(current => {
+    draft.update(current => {
       const gone = current.find(x => x.key === key);
       if (gone?.preview) URL.revokeObjectURL(gone.preview);
       return current.filter(x => x.key !== key);
     });
     setNotice('');
-  }, []);
+  }, [draft]);
 
   const clear = useCallback(() => {
-    for (const item of itemsRef.current) if (item.preview) URL.revokeObjectURL(item.preview);
-    setItems([]);
+    for (const item of draft.snapshot()) if (item.preview) URL.revokeObjectURL(item.preview);
+    draft.update(() => []);
     setNotice('');
-  }, []);
+  }, [draft]);
 
   const ready = items.filter(x => x.status === 'ready' && x.attachment).map(x => x.attachment!);
   const uploading = items.some(x => x.status === 'uploading');
