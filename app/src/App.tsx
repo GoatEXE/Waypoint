@@ -67,7 +67,8 @@ export function App() {
     return () => window.removeEventListener('waypoint:navigate', open);
   }, [navigate]);
   const { state } = useStore();
-  const { pathname } = useLocation();
+  const { pathname: route } = useLocation();
+  const pathname = route.startsWith('/board/') ? '/board' : route;
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => { mainRef.current?.scrollTo(0, 0); }, [pathname]);
