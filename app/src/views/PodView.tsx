@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { api, isNotFoundError, recent, type BoardTask, type Pod, type PodEntry } from '../api';
 import { TaskRefText } from '../components/TaskRefText';
 import { PodLearning } from '../components/PodLearning';
-import { useSplitCols } from '../components/layout';
 import { statusLabel, taskLabel } from '../taskQueueModel';
 import { useStore } from '../store';
 import { NewTaskDialog } from './TasksView';
@@ -35,7 +34,6 @@ function Entry({ entry, lead }: { entry: PodEntry; lead: string | null }) {
 
 export function PodView({ name }: { name: string }) {
   const nav = useNavigate();
-  const splitCols = useSplitCols();
   const { state, flash, loadPods, loadBoard } = useStore();
   const [pod, setPod] = useState<(Pod & { tasks: BoardTask[] }) | null>(() => recent(() => api.pod(name)) ?? null);
   const [entries, setEntries] = useState<PodEntry[] | null>(() => recent(() => api.podConversation(name))?.entries ?? null);
@@ -97,7 +95,7 @@ export function PodView({ name }: { name: string }) {
         </div>
       )}
 
-      <div className="split" style={{ gridTemplateColumns: splitCols, gap: 36 }}>
+      <div className="split">
         <div className="stack" style={{ gap: 28 }}>
         <PodLearning pod={pod} onChange={next => setPod(current => (current ? { ...current, ...next } : current))} />
         <section className="stack" style={{ gap: 10 }}>
