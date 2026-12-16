@@ -46,6 +46,14 @@
           "package.json",
           "src/**/*"
         ]
+      },
+      {
+        "from": "service/node_modules/croner",
+        "to": "service/node_modules/croner"
+      },
+      {
+        "from": "service/node_modules/cronstrue",
+        "to": "service/node_modules/cronstrue"
       }
     ],
     "win": {

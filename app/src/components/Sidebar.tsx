@@ -4,13 +4,12 @@ import { ACC } from '../model';
 import { activeProject, useRoute, type View } from '../routes';
 import { useStore } from '../store';
 import { NavIcon, type NavIconName } from './NavIcon';
-import { pendingLearning } from '../api';
+import { api, pendingLearning } from '../api';
 import { needsYou } from '../taskQueueModel';
 import { runtimeHealth } from '../runtimeHealth';
 import { ceoNameOf } from '../orgModel';
 import { UserMenu } from './UserMenu';
 
-const SOON = new Set<View>(['routines']);
 
 const WORKSPACE: [View & NavIconName, string][] = [
   ['tasks', 'Tasks'],
@@ -38,12 +37,17 @@ export function Sidebar() {
   const activeProj = activeProject(route);
   const [expanded, expand] = useState(true);
   const ongoing = state.projects.filter(p => !p.archived);
-  const attention = needsYou(state.board).length + state.pods.filter(pod => pendingLearning(pod) > 0).length;
+  const [alerts, setAlerts] = useState(0);
+  const attention = alerts + needsYou(state.board).length + state.pods.filter(pod => pendingLearning(pod) > 0).length;
   useEffect(() => {
-    void loadBoard();
-    const timer = window.setInterval(() => void loadBoard(), 30000);
+    const refresh = () => {
+      void loadBoard();
+      void api.routines().then(data => setAlerts(data.alerts.length)).catch(() => {});
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 30000);
     return () => window.clearInterval(timer);
-  }, [loadBoard]);
+  }, [loadBoard, route.v]);
   const { label: hermesLabel, ready: hermesReady } = runtimeHealth(state.runtime.status, state.runtime.error, state.runtime.checked);
   return (
     <aside className="sidebar">
@@ -62,11 +66,10 @@ export function Sidebar() {
           <div key={title} className="sb-section">
             <div className="sb-label sb-label-pad">{title}</div>
             {items.map(([v, label]) => (
-              <div key={v} className={'sb-item' + ((route.v === v || (v === 'seats' && ['seat', 'skills'].includes(route.v)) || (v === 'pods' && route.v === 'pod')) ? ' active' : '') + (SOON.has(v) ? ' soon' : '')} title={SOON.has(v) ? 'Coming soon' : undefined} onClick={() => nav('/' + v)}>
+              <div key={v} className={'sb-item' + ((route.v === v || (v === 'seats' && ['seat', 'skills'].includes(route.v)) || (v === 'pods' && route.v === 'pod')) ? ' active' : '')} onClick={() => nav('/' + v)}>
                 <div className="sb-icon"><NavIcon name={v} /></div>
                 <span>{label}</span>
                 {v === 'inbox' && attention > 0 && <span className="sb-count">{attention}</span>}
-                {SOON.has(v) && <span className="soon-tag">Soon</span>}
               </div>
             ))}
           </div>

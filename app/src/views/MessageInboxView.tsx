@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, pendingLearning, recent, type BoardTask, type BoardTaskDetail } from '../api';
+import { api, pendingLearning, recent, type BoardTask, type BoardTaskDetail, type RoutineData } from '../api';
 import { ConfirmPanel } from '../components/ConfirmPanel';
 import { TaskRefText } from '../components/TaskRefText';
 import { PullRequestPreview } from '../components/PullRequestPreview';
@@ -90,11 +90,13 @@ export function MessageInboxView() {
   const { state, loadBoard, loadPods } = useStore();
   const nav = useNavigate();
   const tasks = needsYou(state.board);
+  const [alerts, setAlerts] = useState<RoutineData['alerts']>([]);
   const learning = state.pods.filter(pod => pendingLearning(pod) > 0);
   const [loading, setLoading] = useState(() => !recent(api.tasks));
   const [error, setError] = useState('');
   const refresh = useCallback(async () => {
     void loadPods();
+    void api.routines().then(data => setAlerts(data.alerts)).catch(() => {});
     setError((await loadBoard()) ? '' : 'Could not load the task board.');
     setLoading(false);
   }, [loadBoard, loadPods]);
@@ -103,9 +105,16 @@ export function MessageInboxView() {
   return (
     <div className="page" style={{ maxWidth: 820, gap: 24 }}>
       <WorkspaceHead title="Inbox" />
+      {alerts.map(a => <section className="card routine-box" key={a.id}>
+        <strong>{a.name}</strong><p>{a.message}</p>
+        <div className="routine-actions">
+          <button className="btn btn-ghost" onClick={() => nav('/routines?id=' + a.routineId)}>View routine</button>
+          <button className="btn btn-ghost" onClick={() => api.routineAction(a.id, 'dismiss').then(refresh).catch(e => setError(e.message))}>Dismiss</button>
+        </div>
+      </section>)}
       {error && <div role="alert">{error}</div>}
       {loading && <div role="status" className="empty">Loading…</div>}
-      {!loading && !error && !tasks.length && !learning.length && <div className="empty">You're all caught up.</div>}
+      {!loading && !error && !alerts.length && !tasks.length && !learning.length && <div className="empty">You're all caught up.</div>}
       {tasks.length > 0 && (
         <section className="stack" style={{ gap: 10 }}>
           <div className="section-title">Needs you <span className="task-count">{tasks.length}</span></div>
