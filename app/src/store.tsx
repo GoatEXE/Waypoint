@@ -210,8 +210,8 @@ function useAppStore() {
         const response = await api.sendCeoMessage(text, thread, attachments.map(a => a.id));
         await followCreated();
         void actions.loadBoard();
-        void actions.loadPods();
         void actions.loadProjects();
+        void actions.loadPods();
         set(s => ({ ceo: s.ceoThread === thread ? ceoSendSucceeded(s.ceo, response) : { ...s.ceo, busyThreadId: null }, ...(openPane ? { pane: { ...s.pane, open: true, tab: 'ceo' as const, ceoList: false } } : {}) }));
         return { ok: true };
       } catch (err) {
