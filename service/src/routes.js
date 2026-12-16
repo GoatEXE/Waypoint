@@ -2,14 +2,24 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { publicConfig } from './config.js';
 import { ATTACHMENT_UPLOAD_MAX_BYTES, isImageAttachment } from './attachments.js';
 import { badRequest, forbidden, payloadTooLarge, toErrorResponse, unsupportedMediaType } from './errors.js';
+import { ArtifactLibrary } from './artifacts.js';
 import { cacheableRead } from './readCache.js';
 
 
 const NOT_FOUND = { status: 404, body: { error: { code: 'not_found', message: 'Route not found' } } };
 
 export function createHandler(ctx) {
+  const artifacts = ctx.config?.hermes && new ArtifactLibrary(ctx.config, ctx.board);
   return createJsonHandler(ctx.logger, (request, url) => {
     assertMutationSafety(request);
+    if (artifacts && request.method === 'GET') {
+      if (url.pathname === '/artifacts') return artifacts.list().then(items => ({ body: { items } }));
+      const output = url.pathname.match(/^\/artifacts\/([a-f0-9]{64})$/);
+      if (output) return artifacts.read(output[1]).then(raw => ({ raw, headers: {
+        'content-type': 'application/octet-stream', 'content-disposition': 'attachment',
+        'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox",
+      } }));
+    }
     const { reads } = ctx;
     if (!reads) return route(request, url, ctx);
     if (cacheableRead(request.method, url)) {

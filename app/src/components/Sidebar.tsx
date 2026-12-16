@@ -16,7 +16,7 @@ import type { Mission, Project } from '../api';
 import { ceoNameOf } from '../orgModel';
 import { UserMenu } from './UserMenu';
 
-const SOON = new Set<View>(['routines', 'artifacts']);
+const SOON = new Set<View>(['routines']);
 
 const WORKSPACE: [View & NavIconName, string][] = [
   ['tasks', 'Tasks'],
