@@ -32,11 +32,11 @@ export function AssigneeSelect({ value, seats, disabled, onChange }: { value: st
 }
 
 export function ProjectSelect({ value, projects, placeholder, disabled, onChange }: { value: string; projects: Project[]; placeholder: string; disabled?: boolean; onChange: (value: string) => void }) {
-  const ordered = [...projects].sort((a, b) => Number(!!b.general) - Number(!!a.general));
+  const ordered = projects.filter(p => !p.archived);
   return (
     <select className="input" value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
       {!value && <option value="">{placeholder}</option>}
-      {ordered.map(p => <option key={p.id} value={p.id}>{p.repo ? `${p.name} · ${p.repo}` : p.general ? `${p.name} · no repository` : p.name}</option>)}
+      {ordered.map(p => <option key={p.id} value={p.id}>{p.repo ? `${p.name} · ${p.repo}` : p.name}</option>)}
     </select>
   );
 }

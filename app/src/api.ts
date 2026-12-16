@@ -207,11 +207,7 @@ export const api = {
   deleteCeoThread: (threadId: string) => json<{ deleted: true; threadId: string }>(`/hermes/ceo/threads/${encodeURIComponent(threadId)}`, { method: 'DELETE', body: '{}' }),
   sendCeoMessage: (message: string, threadId = 'general', attachments: string[] = []) => json<CeoSendResponse>('/hermes/ceo/messages', { method: 'POST', body: JSON.stringify(attachments.length ? { message, threadId, attachments } : { message, threadId }) }),
   uploadCeoAttachment: (name: string, data: string) => json<CeoAttachment>('/hermes/ceo/attachments', { method: 'POST', body: JSON.stringify({ name, data }) }),
-  missions: () => json<{ missions: Mission[] }>('/missions'),
   tasks: () => json<{ tasks: BoardTask[] }>('/tasks'),
-  createMission: (body: MissionInput) => json<Mission>('/missions', { method: 'POST', body: JSON.stringify(body) }),
-  reorderMissions: (order: string[]) => json<{ missions: Mission[] }>('/missions/order', { method: 'PUT', body: JSON.stringify({ order }) }),
-  updateMission: (id: string, patch: Partial<Pick<Mission, 'title' | 'outcome' | 'target' | 'status'>>) => json<Mission>(`/missions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   pods: () => json<{ pods: Pod[] }>('/pods'),
   pod: (name: string) => json<Pod & { tasks: BoardTask[] }>(`/pods/${encodeURIComponent(name)}`),
   podConversation: (name: string) => json<{ pod: string; entries: PodEntry[] }>(`/pods/${encodeURIComponent(name)}/conversation`),
@@ -228,7 +224,6 @@ export const api = {
   hermesPortal: () => json<HermesPortalStatus>('/hermes-portal'),
   openHermesPortal: (target: string) => json<HermesPortalStatus & { url: string }>('/hermes-portal', { method: 'POST', body: JSON.stringify({ target }) }),
   closeHermesPortal: () => json<HermesPortalStatus>('/hermes-portal', { method: 'DELETE', body: '{}' }),
-  deleteMission: (id: string) => json<{ deleted: true; missionId: string }>(`/missions/${encodeURIComponent(id)}`, { method: 'DELETE', body: '{}' }),
   devStatus: (refresh = false) => json<DevStatus>(`/dev${refresh ? '?refresh=1' : ''}`).then(s => ({ ...s, commits: s.commits || [], blockers: s.blockers || [] })),
   setDevMode: (enabled: boolean) => json<DevStatus>('/dev', { method: 'PUT', body: JSON.stringify({ enabled }) }).then(s => ({ ...s, commits: s.commits || [], blockers: s.blockers || [] })),
   requestUpdate: () => json<{ requested: true; from: string; requestedAt: string }>('/dev/update', { method: 'POST', body: '{}' }),
@@ -243,14 +238,16 @@ export const api = {
   createTask: (body: { title: string; body?: string; assignee?: string | null; parents?: string[]; board?: string; project: string }) => json<BoardTaskDetail>('/tasks', { method: 'POST', body: JSON.stringify(body) }),
   commentTask: (ref: string, text: string) => json<BoardTaskDetail>(`/tasks/${encodeURIComponent(ref)}/comments`, { method: 'POST', body: JSON.stringify({ text }) }),
   taskAction: (ref: string, body: { action: 'complete' | 'archive' | 'block' | 'unblock' | 'assign' | 'project'; assignee?: string | null; project?: string; reason?: string; summary?: string; pr?: string }) => json<BoardTaskDetail>(`/tasks/${encodeURIComponent(ref)}/actions`, { method: 'POST', body: JSON.stringify(body) }),
+  projectRoot: () => json<{ root: string }>('/project-root'),
+  setProjectRoot: (root: string) => json<{ root: string }>('/project-root', { method: 'PUT', body: JSON.stringify({ root }) }),
   projects: () => json<{ projects: Project[] }>('/projects'),
-  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'missionId' | 'repo'>>) => json<Project>(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'archived' | 'purpose' | 'repo'>>) => json<Project>(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteProject: (id: string) => json<{ deleted: true; projectId: string }>(`/projects/${encodeURIComponent(id)}`, { method: 'DELETE', body: '{}' }),
   githubStatus: (fresh = false) => json<GitHubStatus>(`/github${fresh ? '?fresh=1' : ''}`),
   githubManifest: (origin: string, owner: string) => json<{ state: string; url: string; manifest: object }>('/github/manifest', { method: 'POST', body: JSON.stringify({ origin, owner }) }),
   githubComplete: (code: string, state: string) => json<GitHubStatus>('/github/complete', { method: 'POST', body: JSON.stringify({ code, state }) }),
   githubDisconnect: () => json<{ connected: false }>('/github', { method: 'DELETE', body: '{}' }),
-  createProject: (body: { name: string; missionId?: string | null; repo?: string | null }) => json<Project>('/projects', { method: 'POST', body: JSON.stringify(body) }),
+  createProject: (body: { name: string; directory?: string; purpose?: string; repo?: string | null }) => json<Project>('/projects', { method: 'POST', body: JSON.stringify(body) }),
 };
 
 export interface Organization { name: string; key: string; ceoName: string; logo: string | null; createdAt: string; updatedAt: string }
@@ -263,19 +260,6 @@ export interface UsageReport { available: boolean; days: UsageDay[]; agents: str
 export interface UserMemory { available: boolean; entries: string[]; used: number; limit: number; enabled: boolean }
 export type OrganizationInput = Partial<Pick<Organization, 'name' | 'key' | 'ceoName' | 'logo'>>
 export interface AppConfig { dryRun: boolean; serviceName?: string; hermes?: { home?: string } }
-export type MissionStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled';
-export interface Mission {
-  id: string;
-  title: string;
-  outcome: string;
-  target: string | null;
-  taskId: string | null;
-  status: MissionStatus;
-  source: 'ceo' | 'app';
-  createdAt: string;
-  updatedAt: string;
-}
-export interface MissionInput { title: string; outcome?: string; target?: string }
 export type BoardStatus = 'triage' | 'todo' | 'ready' | 'running' | 'blocked' | 'review' | 'done' | 'archived';
 export interface BoardTask {
   id: string;
@@ -310,7 +294,7 @@ export interface BoardTaskDetail extends BoardTask {
   comments: BoardComment[];
   events: BoardEvent[];
 }
-export interface Project { id: string; name: string; missionId?: string | null; repo?: string | null; general?: boolean; createdAt: string; updatedAt: string }
+export interface Project { id: string; name: string; directory?: string; purpose?: string; repo?: string | null; archived?: boolean; git?: boolean; createdAt: string; updatedAt: string }
 export interface GitHubStatus { connected: boolean; app: { appId: number; slug: string; name: string; htmlUrl: string; owner: string | null } | null; installUrl: string | null; installations: { id: number; account: string; selection: string; repos: string[] }[]; error?: string | null }
 export interface PodSeat { id: string; from: string; description: string }
 export interface LearningItem { id: string; seat: string; from: string; kind: 'skill' | 'memory'; path: string; change: 'added' | 'modified'; text: string; decision: 'apply' | 'drop' | null }

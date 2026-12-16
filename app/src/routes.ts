@@ -1,7 +1,7 @@
 import { useLocation } from 'react-router-dom';
 
 export type View =
-  | 'seats' | 'pods' | 'dashboard' | 'board' | 'mission' | 'project' | 'task' | 'pod' | 'seat'
+  | 'seats' | 'pods' | 'dashboard' | 'board' | 'projects' | 'project' | 'task' | 'pod' | 'seat'
   | 'tasks' | 'org' | 'github' | 'inbox' | 'routines' | 'artifacts' | 'skills' | 'connectors' | 'settings' | 'help' | 'profile' | 'notfound';
 
 export interface Route { v: View; id?: string; agent?: string }
@@ -9,8 +9,7 @@ export interface Route { v: View; id?: string; agent?: string }
 export function parseRoute(path: string): Route {
   const [a, b, c, d] = path.split('/').filter(Boolean).map(decodeURIComponent);
   if (!a) return { v: 'dashboard' };
-  if (a === 'missions' && !b) return { v: 'mission' };
-  if (a === 'missions' && b && !c) return { v: 'mission', id: b };
+  if (a === 'projects' && (!b || b === 'archived')) return { v: 'projects', id: b };
   if (a === 'projects' && b && !c) return { v: 'project', id: b };
   if (a === 'tasks' && !b) return { v: 'tasks' };
   if (a === 'connectors' && b === 'github' && (c === 'callback' || c === 'installed')) return { v: 'github', id: c };

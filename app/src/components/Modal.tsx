@@ -1,7 +1,7 @@
+import { ProjectForm } from './ProjectDialog';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { activeProject, useRoute } from '../routes';
-import { missionFor, missionPath, routeMission } from '../missionsModel';
 import { useStore, type ModalKind } from '../store';
 import { api, type OrgSeat } from '../api';
 import { ceoNameOf } from '../orgModel';
@@ -15,7 +15,6 @@ type FormKind = Exclude<ModalKind, 'project' | 'pod'>;
 
 const DEFAULTS: Record<FormKind, Partial<Form>> = {
   assignment: { scope: 'none', hire: 'ask' },
-  mission: {},
   seat: {},
 };
 
@@ -43,19 +42,13 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 const Hint = ({ children }: { children: React.ReactNode }) => <div style={{ fontSize: 12, color: 'var(--faint)' }}>{children}</div>;
 
 export function Modal({ kind }: { kind: FormKind }) {
-  const { state, closeModal, sendCeoMessage, createMission, flash } = useStore();
+  const { state, closeModal, sendCeoMessage, setCeoThread, flash } = useStore();
   const nav = useNavigate();
   const route = useRoute();
   const routeProject = activeProject(route);
-  const mission = routeMission(state.missions, route, state.projects, state.board) ?? missionFor(state.missions);
-  const missionProjects = state.projects;
-  const scopes: [string, string][] = [
-    ['none', 'Nothing specific'],
-    ...(mission ? [['mission', mission.title] as [string, string]] : []),
-    ...missionProjects.map((p): [string, string] => ['project:' + p.id, p.name]),
-  ];
-  const projectMission = (id?: string | null) => state.missions.missions.find(m => m.id === id)?.title;
-  const initialScope = routeProject && missionProjects.some(p => p.id === routeProject) ? 'project:' + routeProject : 'none';
+  const ongoing = state.projects.filter(p => !p.archived);
+  const initialScope = ongoing.find(p => p.id === routeProject)?.id || 'none';
+  const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<Form>({ ...BLANK, ...DEFAULTS[kind], ...(kind === 'assignment' ? { scope: initialScope } : {}) });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +70,6 @@ export function Modal({ kind }: { kind: FormKind }) {
   const ceoName = ceoNameOf(state.org.organization);
   const meta = {
     assignment: { eyebrow: `ASK ${ceoName.toUpperCase()}`, title: 'What needs doing?', cta: `Send to ${ceoName}`, note: `${ceoName} replies in the side pane and plans the work onto the board.`, ok: form.text.trim() },
-    mission: { eyebrow: 'NEW MISSION', title: 'Set a mission', cta: 'Save mission', note: 'Saves the mission. Nothing starts until the CEO puts work on the board.', ok: form.title.trim() },
     seat: { eyebrow: 'NEW SEAT', title: 'Hire a seat', cta: 'Hire seat', note: state.config?.dryRun ? DRY_RUN_REASON : 'Adds a Hermes profile to the organization.', ok: form.title.trim() && form.role.trim() && !state.config?.dryRun },
   }[kind];
 
@@ -85,12 +77,15 @@ export function Modal({ kind }: { kind: FormKind }) {
     if (!meta.ok || submitting) return;
     if (kind === 'assignment') {
       if (state.ceo.sending) { setError('The CEO is still working on the previous message. Send this when it finishes.'); return; }
+      const project = ongoing.find(p => p.id === form.scope);
+      if (form.scope !== 'none' && !project) { setError('Choose an ongoing project.'); return; }
+      if (project && !window.confirm('Confirm delegation to ' + project.name + '?\n\n' + form.text.trim())) return;
       closeModal();
+      setCeoThread('general');
       const hiring = form.hire === 'auto' ? 'Hiring: you may hire seats for this without asking.' : 'Hiring: ask me before hiring any seat.';
-      const project = missionProjects.find(p => 'project:' + p.id === form.scope);
       const advances = project
-        ? `Advances: project "${project.name}"${project.repo ? ` (repo ${project.repo})` : ''}${projectMission(project.missionId) ? ` in mission "${projectMission(project.missionId)}"` : ''}.`
-        : mission && form.scope === 'mission' ? `Advances: mission "${mission.title}".` : '';
+        ? 'Confirmed project: ' + JSON.stringify({ id: project.id, name: project.name }) + '. Use list_projects to resolve this exact ID. Delegate only in this project. If unavailable, stop and ask.'
+        : 'Discuss only. Suggest a matching ongoing project or a new name and purpose. Let me accept, edit or decline. Wait for confirmation before creating a project or delegating.';
       void sendCeoMessage([form.text.trim(), advances, hiring].filter(Boolean).join('\n\n'), true, ref => nav('/tasks/' + encodeURIComponent(ref)));
     }
     if (kind === 'seat') {
@@ -106,16 +101,11 @@ export function Modal({ kind }: { kind: FormKind }) {
         setError(errorText(err));
       } finally { setSubmitting(false); }
     }
-    if (kind === 'mission') {
-      setSubmitting(true);
-      setError(null);
-      const result = await createMission({ title: form.title.trim(), outcome: form.text.trim(), target: form.date });
-      setSubmitting(false);
-      if (result.ok) { closeModal(); flash('Mission saved'); if (result.id) nav(missionPath(result.id)); }
-      else setError(result.error || 'Mission was not saved.');
-    }
   };
 
+  if (creating) return <div className="scrim"><div role="dialog" className="modal" style={{ padding: 22 }}>
+    <ProjectForm cancel={() => setCreating(false)} onCreated={p => { f('scope', p.id); setCreating(false); }} />
+  </div></div>;
   const closeIfIdle = () => { if (!submitting) closeModal(); };
 
   return (
@@ -134,20 +124,12 @@ export function Modal({ kind }: { kind: FormKind }) {
             <Field label={`What should ${ceoName} do?`}>
               <textarea ref={focusRef} className="input" rows={4} value={form.text} onChange={e => f('text', e.target.value)} placeholder="Describe the real work you want to hand off" />
             </Field>
-            <Field label="About"><Chips opts={scopes} value={form.scope} onPick={v => f('scope', v)} /></Field>
+            <Field label="Project"><select className="input" value={form.scope} onChange={e => e.target.value === 'create' ? setCreating(true) : f('scope', e.target.value)}>
+              <option value="none">Let the CEO suggest a project</option>
+              {ongoing.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <option value="create">+ Create new project</option>
+            </select></Field>
             <Field label="Hiring"><Chips opts={[['ask', 'Ask me before hiring'], ['auto', 'CEO may hire seats']]} value={form.hire} onPick={v => f('hire', v)} /></Field>
-          </>}
-
-          {kind === 'mission' && <>
-            <Field label="Mission">
-              <input ref={focusRef} className="input" value={form.title} onChange={e => f('title', e.target.value)} placeholder="Mission name" />
-            </Field>
-            <Field label="Outcome — how will we know it worked?">
-              <textarea className="input" rows={3} value={form.text} onChange={e => f('text', e.target.value)} placeholder="One or two sentences the CEO can measure progress against" />
-            </Field>
-            <Field label="Target (optional)">
-              <input type="date" className="input" style={{ width: 200 }} value={form.date} onChange={e => f('date', e.target.value)} />
-            </Field>
           </>}
 
           {kind === 'seat' && <>
@@ -163,7 +145,7 @@ export function Modal({ kind }: { kind: FormKind }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 22px', borderTop: '1px solid var(--border)' }}>
           <span style={{ fontSize: 12, color: 'var(--fainter)' }}>{meta.note}</span>
           <button className="btn lg btn-ghost" style={{ marginLeft: 'auto' }} onClick={closeIfIdle} disabled={submitting}>Cancel</button>
-          <button className="btn lg btn-primary" disabled={!meta.ok || submitting} onClick={submit}>{submitting ? (kind === 'mission' ? 'Saving…' : kind === 'seat' ? 'Hiring…' : 'Sending…') : meta.cta}</button>
+          <button className="btn lg btn-primary" disabled={!meta.ok || submitting} onClick={submit}>{submitting ? (kind === 'seat' ? 'Hiring…' : 'Sending…') : meta.cta}</button>
         </div>
       </div>
     </div>

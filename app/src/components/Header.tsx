@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import type { BoardTask, Mission, Project } from '../api';
-import { missionPath, routeMission } from '../missionsModel';
+import type { BoardTask, Project } from '../api';
 import { useRoute, type Route } from '../routes';
 import { useStore } from '../store';
 import { PaneGlyph } from './ui';
@@ -11,15 +10,16 @@ interface Crumb { label: string; to: string; mono?: boolean }
 const WS: Partial<Record<Route['v'], string>> = { routines: 'Routines', artifacts: 'Artifacts', settings: 'Settings', help: 'Help', profile: 'Profile' };
 const ORG: Partial<Record<Route['v'], string>> = { org: 'Organization', seats: 'Seats', pods: 'Pods', board: 'Board', skills: 'Skills', connectors: 'Connectors' };
 
-export function crumbsFor(r: Route, mission: Pick<Mission, 'id' | 'title'> | null, projects: Project[], board: BoardTask[]): Crumb[] {
-  const m: Crumb = mission ? { label: mission.title, to: missionPath(mission.id) } : { label: 'Workspace', to: '/missions' };
+export function crumbsFor(r: Route, projects: Project[], board: BoardTask[]): Crumb[] {
+  const m: Crumb = { label: 'Projects', to: '/projects' };
   const taskCrumbs = (key: string): Crumb[] => {
     const t = board.find(x => x.ref === key || x.id === key);
-    return [m, { label: 'Tasks', to: '/tasks' }, { label: t?.ref || key, to: '/tasks/' + encodeURIComponent(key), mono: true }];
+    const project = projects.find(p => p.id === t?.projectId);
+    return [project ? { label: project.name, to: '/projects/' + project.id } : m, { label: 'Tasks', to: '/tasks' }, { label: t?.ref || key, to: '/tasks/' + encodeURIComponent(key), mono: true }];
   };
   switch (r.v) {
     case 'dashboard': return [{ label: 'Dashboard', to: '/' }];
-    case 'mission': return [m];
+    case 'projects': return [m];
     case 'project': return [m, { label: projects.find(p => p.id === r.id)?.name || 'Project', to: '/projects/' + r.id }];
     case 'task': return taskCrumbs(r.id!);
     case 'seat': return [{ label: 'Seats', to: '/seats' }, { label: r.id!, to: '/seats/' + r.id, mono: true }];
@@ -36,7 +36,7 @@ export function Header() {
   const nav = useNavigate();
   const route = useRoute();
   const paneLabel = state.pane.open ? 'Hide conversations, tasks and inbox' : 'Show conversations, tasks and inbox';
-  const crumbs = crumbsFor(route, routeMission(state.missions, route, state.projects, state.board), state.projects, state.board);
+  const crumbs = crumbsFor(route, state.projects, state.board);
   return (
     <header className="topbar">
       <nav className="crumbs">

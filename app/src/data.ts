@@ -6,7 +6,6 @@ export type RunStatus = 'passed' | 'failed' | 'superseded';
 export type SeatStatus = TaskStatus | 'stopped';
 export type Status = TaskStatus | RunStatus | 'stopped';
 
-export interface Mission { short: string; title: string; outcome: string; target: string; assignedTo: string; assignedOn: string }
 export interface Project { id: ProjectId; name: string; goal: string; repo: string; branch: string; env: string; pod: string; lastDone: string }
 export interface TrailStep { from: string; verb: string; to: string; when: string; text: string; msg?: boolean; pending?: boolean }
 export interface Message { from: string; to: string; text: string }
@@ -36,7 +35,6 @@ export interface Artifact { kind: string; name: string; p: ProjectId; src: strin
 export interface Routine { id: string; name: string; seat: string; scope: string; schedule: string; lastState: 'ok' | 'warn'; last: string; next: string }
 export interface Connector { id: string; name: string; kind: string; on: boolean; detail: string; scope: string }
 
-export const mission: Mission | null = null;
 export const projects: Project[] = [];
 export const tasks: Task[] = [];
 export const runs: Record<string, Run> = {};

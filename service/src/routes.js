@@ -224,19 +224,8 @@ async function route(request, url, { config, store, organization, users, profile
   match = pathname.match(/^\/pods\/([^/]+)\/learning\/([0-9a-f]{16})$/);
   if (method === 'POST' && match) return { body: await pods.decide(decodeRouteParam(match[1]), match[2], await readBody(request)) };
 
-  if (method === 'GET' && pathname === '/missions') return { body: { missions: await store.listMissions() } };
-  if (method === 'POST' && pathname === '/missions') {
-    const { created, mission } = await store.createMission(await readBody(request), { source: 'app' });
-    return { status: created ? 201 : 200, body: mission };
-  }
-  if (method === 'PUT' && pathname === '/missions/order') return { body: { missions: await store.reorderMissions(await readBody(request)) } };
-  match = pathname.match(/^\/missions\/([^/]+)$/);
-  if (method === 'GET' && match) return { body: await store.getMission(match[1]) };
-  if (method === 'DELETE' && match) return { body: await store.deleteMission(match[1]) };
-  if (method === 'PATCH' && match) return { body: await store.updateMission(match[1], await readBody(request)) };
-  match = pathname.match(/^\/missions\/([^/]+)\/links$/);
-  if (method === 'POST' && match) return { body: await store.linkMission(match[1], await readBody(request)) };
-
+  if (method === 'GET' && pathname === '/project-root') return { body: { root: await store.projectRoot() } };
+  if (method === 'PUT' && pathname === '/project-root') return { body: await store.setProjectRoot((await readBody(request)).root) };
   if (method === 'GET' && pathname === '/projects') return { body: { projects: await store.listProjects() } };
   if (method === 'POST' && pathname === '/projects') {
     const project = await store.createProject(await readBody(request));
@@ -247,8 +236,14 @@ async function route(request, url, { config, store, organization, users, profile
   if (method === 'GET' && match) return { body: await store.getProject(decodeRouteParam(match[1])) };
   if (method === 'DELETE' && match) return { body: await store.deleteProject(decodeRouteParam(match[1])) };
   if (method === 'PATCH' && match) {
-    const project = await store.updateProject(decodeRouteParam(match[1]), await readBody(request));
-    projectSync?.sync(project);
+    const patch = await readBody(request);
+    const id = decodeRouteParam(match[1]);
+    const project = await store.updateProject(id, patch);
+    if (patch.archived) {
+      const tasks = (await board.list()).tasks.filter(t => t.projectId === id && ['triage', 'todo', 'ready', 'running'].includes(t.status));
+      const results = await Promise.allSettled(tasks.map(t => board.act(t.id, { action: 'block', reason: 'Project archived' })));
+      if (results.some(r => r.status === 'rejected')) throw badRequest('Project archived. Some tasks could not be paused. Review active work and retry archive.');
+    } else if (!project.archived) projectSync?.sync(project);
     return { body: project };
   }
   return NOT_FOUND;
@@ -289,25 +284,18 @@ async function ceoControlTool(tool, args, { config, store, github, board, pods, 
   }
   if (tool === 'github_token') return githubToken(args, { store, github });
   if (tool === 'list_projects') {
-    const projects = await store.listProjects();
+    const projects = (await store.listProjects()).filter(p => !p.archived);
     const slugs = projectSync ? await projectSync.slugs() : {};
     for (const project of projects) if (!slugs[project.id]) projectSync?.sync(project);
     return { projects: projects.map((project) => ({ ...project, hermesProject: slugs[project.id] || null })) };
   }
   if (tool === 'create_project') {
+    assertFields(args, ['name', 'purpose', 'repo']);
+    const existing = (await store.listProjects()).find(p => p.name.toLowerCase() === String(args.name).trim().toLowerCase());
+    if (existing && !existing.archived) return existing;
     const project = await store.createProject(args);
     projectSync?.sync(project);
     return project;
-  }
-  if (tool === 'list_missions') return { missions: await store.listMissions() };
-  if (tool === 'create_mission') return (await store.createMission(args, { source: 'ceo' }));
-  if (tool === 'link_mission') {
-    assertFields(args, ['missionId', 'taskId']);
-    return store.linkMission(String(args.missionId || ''), { taskId: args.taskId });
-  }
-  if (tool === 'update_mission') {
-    assertFields(args, ['missionId', 'status']);
-    return store.updateMissionStatus(String(args.missionId || ''), args.status);
   }
   throw badRequest('unsupported bridge tool', { tool });
 }
@@ -353,11 +341,8 @@ async function taskThreadContext(board, threadId) {
 
 function actionSummary(tool, args = {}, result = {}) {
   const value = (v) => String(v ?? '').slice(0, 120);
-  if (tool === 'create_mission') return value(result.mission?.title || args.title);
   if (tool === 'create_project') return value(result.name || args.name);
-  if (tool === 'update_mission') return `${value(args.missionId)} ${value(args.status)}`;
   if (tool === 'list_projects') return `${result.projects?.length ?? 0} projects`;
-  if (tool === 'list_missions') return `${result.missions?.length ?? 0} missions`;
   if (tool === 'list_tasks') return `${result.tasks?.length ?? 0} tasks`;
   if (tool === 'create_pod' || tool === 'close_pod') return value(result.name);
   if (tool === 'set_pod_lead') return `${value(result.name)} ${value(result.lead || 'no lead')}`;

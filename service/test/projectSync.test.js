@@ -52,15 +52,11 @@ test('a project without a repo still becomes a Hermes project, with no clone', a
   assert.ok(calls.some((c) => c.join(' ') === 'hermes project create General --slug wp-0000000000'));
 });
 
-test('boards are scoped to General so seats and the CEO never create project-less tasks', async () => {
+test('sync never bootstraps a placeholder project', async () => {
   const { sync, calls, store } = await setup();
-  const general = { id: 'project_00000000-0000-4000-8000-000000000001', name: 'General', repo: null, general: true };
-  store.ensureGeneralProject = async () => general;
-  await sync.scopeBoard('default');
-  const scope = calls.find((c) => c[0] === 'python' && c.includes('default'));
-  assert.deepEqual(scope.slice(-2), ['default', 'p_abc123']);
-  assert.match(scope[2], /if not \(kb\.read_board_metadata/, 'an existing board project is left alone');
-  assert.ok(calls.some((c) => c[0] === 'python' && c[2].includes("slug LIKE 'wp-%'")), 'projects are copied to every seat');
+  store.listProjects = async () => [];
+  await sync.syncAll();
+  assert.equal(calls.some(c => c.includes('create')), false);
 });
 
 test('slugs and ids parse predictably', () => {

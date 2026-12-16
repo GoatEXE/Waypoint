@@ -161,7 +161,7 @@ export function OrgSetupView() {
         {step === 4 && <div key={4} className={'setup-body ' + direction}>
           <h1 className="h1">Build your team with {ceoName.trim() || 'the CEO'}</h1>
           <p className="setup-lede">{provider
-            ? <>Tell {ceoName.trim() || 'your CEO'} what you’re working on to get a suggested mission and team. You can also do this later from Help.</>
+            ? <>Tell {ceoName.trim() || 'your CEO'} what you’re working on to get a suggested project and team. You can also do this later from Help.</>
             : 'Connect a model to build your team, or open the workspace and set it up later from Help.'}</p>
         </div>}
 

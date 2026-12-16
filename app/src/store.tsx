@@ -1,17 +1,16 @@
 import { flushSync } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, forgetRecent, recent, type AppConfig, type HermesStatus, type BoardTask, type CeoAttachment, type Pod, type Mission, type MissionInput, type OrganizationInput, type OrganizationState, type Project, type UserInput, type UserState } from './api';
+import { api, forgetRecent, recent, type AppConfig, type HermesStatus, type BoardTask, type CeoAttachment, type Pod, type OrganizationInput, type OrganizationState, type Project, type UserInput, type UserState } from './api';
 import { createdBoardTask, ceoLiveUpdated, ceoLoadFailed, ceoLoadStarted, ceoLoadSucceeded, ceoSendFailed, ceoSendStarted, ceoSendSucceeded, cleanCeoMessage, emptyCeoState, type CeoState } from './ceoConversation';
 import type { LessonPick } from './data';
 import { liveTasks, type Resolved } from './model';
 import { mergeStatus, START_TIMEOUT_MS, startFailureText, errorText } from './runtimeHealth';
 import { paneCeoList, paneTaskView } from './ceoThreads';
 import { applyTheme, readTheme, type Theme } from './theme';
-import { initialMissionsState, missionsLoadFailed, missionsLoadStarted, missionsLoadSucceeded, type MissionsState } from './missionsModel';
 
 export type PaneTab = 'ceo' | 'tasks' | 'inbox' | 'item';
 export type PaneTaskView = 'thread' | 'ceo';
-export type ModalKind = 'assignment' | 'mission' | 'seat' | 'project' | 'pod';
+export type ModalKind = 'assignment' | 'seat' | 'project' | 'pod';
 
 export interface AppState {
   pane: { open: boolean; tab: PaneTab; item: string | null; taskView: PaneTaskView; ceoList: boolean };
@@ -19,15 +18,11 @@ export interface AppState {
   picks: Record<string, LessonPick>;
   seat: string;
   podStopped: boolean;
-  missionOpen: Record<string, boolean>;
-  missionsExpanded: boolean;
   ceo: CeoState;
   ceoThread: string;
-  missions: MissionsState;
   projects: Project[];
   pods: Pod[];
   board: BoardTask[];
-  projectMission: string | null;
   org: OrganizationState & { loaded: boolean; error?: string };
   user: UserState & { loaded: boolean; error?: string };
   config: AppConfig | null;
@@ -40,23 +35,13 @@ export interface AppState {
 
 const STORAGE_KEY = 'waypoint-web';
 const BOARD_POLL_MS = 5000;
-const PERSISTED = ['pane', 'missionOpen', 'missionsExpanded', 'ceoThread', 'dryRunDismissed'] as const;
-
-function cleanMissionOpen(saved: unknown): Record<string, boolean> {
-  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
-  return Object.fromEntries(Object.entries(saved).filter(([, v]) => typeof v === 'boolean'));
-}
+const PERSISTED = ['pane', 'ceoThread', 'dryRunDismissed'] as const;
 
 function cleanPane(saved: Partial<AppState>): AppState['pane'] {
   const fallback: AppState['pane'] = { open: window.innerWidth >= 1280, tab: 'ceo', item: null, taskView: 'thread', ceoList: false };
   const pane = saved.pane && typeof saved.pane === 'object' ? saved.pane : fallback;
   const tab = pane.tab === 'tasks' || pane.tab === 'inbox' ? pane.tab : fallback.tab;
   return { open: typeof pane.open === 'boolean' ? pane.open : fallback.open, tab, item: null, taskView: paneTaskView(pane.taskView), ceoList: paneCeoList(pane.ceoList) };
-}
-
-function recentMissions(): MissionsState {
-  const missions = recent(api.missions)?.missions;
-  return missions ? missionsLoadSucceeded(missions) : initialMissionsState;
 }
 
 function recentRuntime(): AppState['runtime'] {
@@ -69,8 +54,8 @@ function initialState(): AppState {
   try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch {   }
   return {
     pane: cleanPane(saved),
-    resolved: {}, picks: {}, seat: '', podStopped: false, missionOpen: cleanMissionOpen(saved.missionOpen), missionsExpanded: saved.missionsExpanded === true,
-    ceo: emptyCeoState, ceoThread: typeof saved.ceoThread === 'string' && saved.ceoThread ? saved.ceoThread : 'general', missions: recentMissions(), projects: recent(api.projects)?.projects ?? [], pods: recent(api.pods)?.pods ?? [], board: recent(api.tasks)?.tasks ?? [], projectMission: null, org: { loaded: false, configured: false, organization: null }, user: { loaded: false, configured: false, user: null }, runtime: recentRuntime(), config: null, dryRunDismissed: saved.dryRunDismissed === true, modal: null, toast: null, theme: readTheme(window.localStorage),
+    resolved: {}, picks: {}, seat: '', podStopped: false,
+    ceo: emptyCeoState, ceoThread: typeof saved.ceoThread === 'string' && saved.ceoThread ? saved.ceoThread : 'general', projects: recent(api.projects)?.projects ?? [], pods: recent(api.pods)?.pods ?? [], board: recent(api.tasks)?.tasks ?? [], org: { loaded: false, configured: false, organization: null }, user: { loaded: false, configured: false, user: null }, runtime: recentRuntime(), config: null, dryRunDismissed: saved.dryRunDismissed === true, modal: null, toast: null, theme: readTheme(window.localStorage),
   };
 }
 
@@ -103,8 +88,7 @@ function useAppStore() {
       else apply();
     },
     openModal: (m: ModalKind) => set({ modal: m }),
-    closeModal: () => set({ modal: null, projectMission: null }),
-    addProject: (missionId: string) => set({ modal: 'project', projectMission: missionId }),
+    closeModal: () => set({ modal: null }),
     flash: (msg: string) => {
       set({ toast: msg });
       window.clearTimeout(toastTimer.current);
@@ -174,41 +158,6 @@ function useAppStore() {
     loadProjects: async () => {
       try { set({ projects: (await api.projects()).projects }); } catch {   }
     },
-    loadMissions: async () => {
-      set(s => ({ missions: missionsLoadStarted(s.missions) }));
-      try {
-        const { missions } = await api.missions();
-        set({ missions: missionsLoadSucceeded(missions) });
-      } catch (err) {
-        set(s => ({ missions: missionsLoadFailed(s.missions, errorText(err)) }));
-      }
-    },
-
-    createMission: async (input: MissionInput) => {
-      let created: Mission;
-      try {
-        created = await api.createMission(input);
-      } catch (err) {
-        return { ok: false, error: errorText(err) };
-      }
-      try {
-        const { missions } = await api.missions();
-        set({ missions: missionsLoadSucceeded(missions) });
-      } catch (err) {
-        set(s => ({ missions: missionsLoadFailed(s.missions, errorText(err)) }));
-      }
-      return { ok: true, id: created.id };
-    },
-    reorderMissions: async (missions: Mission[]) => {
-      set({ missions: missionsLoadSucceeded(missions) });
-      try {
-        const saved = await api.reorderMissions(missions.map(m => m.id));
-        set({ missions: missionsLoadSucceeded(saved.missions) });
-      } catch (err) {
-        actions.flash(`Couldn't save the new order: ${errorText(err)}`);
-        void actions.loadMissions();
-      }
-    },
     loadCeoConversation: async () => {
       const sendVersion = ceoSendVersionRef.current;
       const thread = ceoThreadRef.current;
@@ -265,7 +214,7 @@ function useAppStore() {
         const response = await api.sendCeoMessage(text, thread, attachments.map(a => a.id));
         await followCreated();
         void actions.loadBoard();
-        void actions.loadMissions();
+        void actions.loadProjects();
         void actions.loadPods();
         if (ceoThreadRef.current === thread) ceoSendVersionRef.current += 1;
         set(s => s.ceoThread === thread ? { ceo: ceoSendSucceeded(s.ceo, response) } : {});
@@ -285,7 +234,7 @@ function useAppStore() {
     },
   }), [set]);
 
-  useEffect(() => { void actions.loadMissions(); void actions.loadOrganization(); void actions.loadUser(); void actions.loadProjects(); void actions.loadPods(); void actions.refreshRuntime(true); void actions.loadConfig(); }, [actions]);
+  useEffect(() => { void actions.loadOrganization(); void actions.loadUser(); void actions.loadProjects(); void actions.loadPods(); void actions.refreshRuntime(true); void actions.loadConfig(); }, [actions]);
   useEffect(() => {
     const timer = window.setInterval(() => void actions.refreshRuntime(), 15000);
     return () => window.clearInterval(timer);

@@ -41,29 +41,24 @@ export function projStats(p: Project, tasks: Task[]) {
   return { ts, done, total: ts.length, pct, flag };
 }
 
-export function missionPct(tasks: Task[]) {
-  if (!D.projects.length) return 0;
-  return Math.round(D.projects.reduce((a, p) => a + projStats(p, tasks).pct, 0) / D.projects.length);
-}
-
 export const inboxParent = (i: InboxItem): ProjectId | undefined =>
   i.task ? D.tasks.find(t => t.id === i.task)?.p : undefined;
 
 export interface Group<T> { key: string; label: string; sub: string; to: string; items: T[] }
 
 export function byParent<T>(items: T[], parentOf: (x: T) => ProjectId | undefined): Group<T>[] {
-  const grouped = new Map<ProjectId | 'mission', T[]>();
+  const grouped = new Map<ProjectId | 'unassigned', T[]>();
   for (const item of items) {
     const pid = parentOf(item);
     if (pid && !D.projects.some(p => p.id === pid)) continue;
-    const key = pid ?? 'mission';
+    const key = pid ?? 'unassigned';
     grouped.set(key, [...(grouped.get(key) || []), item]);
   }
-  const order: (ProjectId | 'mission')[] = ['mission', ...D.projects.map(p => p.id)];
+  const order: (ProjectId | 'unassigned')[] = ['unassigned', ...D.projects.map(p => p.id)];
   return order.flatMap(pid => {
     const its = grouped.get(pid) || [];
     if (!its.length) return [];
-    if (pid === 'mission') return [{ key: pid, label: D.mission?.short || 'Mission', sub: 'Mission', to: '/', items: its }];
+    if (pid === 'unassigned') return [{ key: pid, label: 'No project', sub: 'Unassigned', to: '/', items: its }];
     const p = projById(pid);
     return p ? [{ key: pid, label: p.name, sub: p.goal, to: `/projects/${pid}`, items: its }] : [];
   });

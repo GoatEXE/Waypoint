@@ -602,7 +602,7 @@ test('CEO skill seed describes native seats, the board, and the bridge tools', a
   if (python) assert.equal(spawnSync(python, ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: script }).status, 0, 'seed script stays valid Python');
   const literal = script.split('\n').find((line) => line.startsWith('skill="')).slice('skill='.length);
   const skill = JSON.parse(literal);
-  assert.match(skill, /^---\nname: waypoint-ceo-bridge\ndescription: .*seats, the task board, missions, and projects\.\n---\n/);
+  assert.match(skill, /^---\nname: waypoint-ceo-bridge\ndescription: .*seats, the task board, and projects\.\n---\n/);
   assert.match(skill, /Seats are Hermes profiles in your own install/);
   assert.match(skill, /Delegate work as kanban tasks assigned to the seat whose role fits it/);
   assert.match(skill, /Give a seat only work that fits its role\. When no seat fits the work, ask the user to hire one/);
@@ -617,7 +617,7 @@ test('CEO skill seed describes native seats, the board, and the bridge tools', a
   assert.match(skill, /Give the pod its work as one task for the lead/);
   assert.match(skill, /board_meeting { meetingId }/);
   assert.match(skill, /list_tasks \{\} maps refs to board ids/);
-  assert.match(skill, /update_mission \{ missionId, status \}/);
+  assert.match(skill, /confirmed ongoing project/);
   assert.doesNotMatch(skill, /pod_start|run_task|send_message|create_task/, 'no legacy pod or task tools');
   assert.doesNotMatch(script, /waypoint-github|gh (pr|issue|auth)|GitHub CLI/, 'GitHub usage is left to the model');
   assert.match(script, /name = ceo \(Waypoint\)/);

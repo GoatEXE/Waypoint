@@ -153,7 +153,7 @@ export function NewTaskDialog({ tasks, seats, board, initial, initialProject = '
         <TaskFields draft={draft} onChange={setDraft} tasks={tasks} seats={seats} disabled={busy} />
         <label className="field"><span className="field-label">Project</span>
           <ProjectSelect value={project} projects={state.projects} placeholder="Pick a project…" disabled={busy} onChange={setProject} />
-          <span className="field-hint">{chosen?.repo ? `The seat works in its own branch of ${chosen.repo}.` : chosen ? 'No repository: the seat works in a scratch folder.' : 'Every task belongs to a project. Use General for work without a repository.'}</span>
+          <span className="field-hint">{chosen?.repo ? `The seat works in its own branch of ${chosen.repo}.` : chosen ? 'The seat works in the project folder.' : 'Every task belongs to a project. Create one from Projects if needed.'}</span>
         </label>
         {error && <div role="alert" className="form-error">{error}</div>}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
