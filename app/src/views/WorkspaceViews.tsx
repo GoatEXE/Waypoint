@@ -13,6 +13,4 @@ export function RoutinesView() {
   return <ComingSoon title="Routines" lede="Recurring work seats pick up on a schedule." />;
 }
 
-export function ArtifactsView() {
-  return <ComingSoon title="Artifacts" lede="Files, screenshots, and reports your seats produce, grouped by project." />;
-}
+export { ArtifactsView } from './ArtifactsView';

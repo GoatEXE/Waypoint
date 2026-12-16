@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { ArtifactLibrary } from '../src/artifacts.js';
+
+test('stable output IDs, separate projects and explicit files only', async t => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'wp-outputs-'));
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const tasks = ['design', 'writer', 'support'].map((assignee, i) => ({ id: 't_' + i, title: 'Report', assignee, projectId: i ? 'p' + i : null, status: 'done', completedAt: '2026-01-01' }));
+  const board = { list: async () => ({ tasks }), run: async () => ({ latest_summary: '<script>untrusted</script>' }) };
+  const library = () => new ArtifactLibrary({ dataDir: home, hermes: { home } }, board);
+  const dir = path.join(home, 'profiles', 'design', 'waypoint', 'outputs', 't_0');
+  await fs.mkdir(dir, { recursive: true });
+  const file = path.join(dir, 'demo.html');
+  await fs.writeFile(file, 'demo');
+  await fs.writeFile(path.join(home, 'private.txt'), 'private');
+  const items = await library().list();
+  assert.deepEqual(items, await library().list());
+  assert.equal(items.length, 4);
+  assert.deepEqual(new Set(items.map(i => i.projectId)), new Set([null, 'p1', 'p2']));
+  const item = items.find(i => i.name === 'demo.html');
+  assert.equal(item.type, 'application/octet-stream');
+  assert.equal(String(await library().read(item.id)), 'demo');
+  await assert.rejects(library().read('../private.txt'), { status: 404 });
+  await fs.unlink(file);
+  await assert.rejects(library().read(item.id), { status: 404 });
+  await fs.link(path.join(home, 'private.txt'), file);
+  await assert.rejects(library().read(item.id), { status: 404 });
+  await fs.rename(dir, dir + '-old');
+  await fs.symlink(dir + '-old', dir, 'junction');
+  await assert.rejects(library().read(item.id), { status: 404 });
+});

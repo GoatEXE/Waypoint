@@ -12,6 +12,8 @@ description: How work moves through the user's approval in this Waypoint organiz
 
 # Finishing a task
 
+Publish final deliverables by copying only the files intended for the user directly into $HERMES_HOME/waypoint/outputs/<task-id>/ in your seat profile. Use the task ID (t_...), create the folder when needed, and use regular files only. Exclude secrets and working files. The summary also appears as a text report.
+
 Review is the user's approval gate, and you own the handoff into it.
 
 1. If something should happen once the user approves (filing issues, implementing a fix, reviewing a PR), create that follow-up now with kanban_create: parent it on your task and assign the seat whose role fits it ("hermes profile list" shows the seats and their roles). It waits until your task is approved. Write its body so that seat can start without asking you. Never assign work outside a seat's role. If no seat fits, do not create the follow-up or hand in yet: use kanban_block with a question for the user that names the work and the role it needs.

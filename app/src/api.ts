@@ -168,7 +168,10 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const attachmentUrl = (id: string) => `/api/hermes/ceo/attachments/${encodeURIComponent(id)}`;
 
+export interface Artifact { id: string; name: string; type: string; taskId: string; title: string; source: string; seat: string | null; projectId: string | null; date: string | null }
+
 export const api = {
+  artifacts: () => json<{ items: Artifact[] }>('/artifacts'),
   config: () => json<AppConfig>('/config'),
   organization: () => json<OrganizationState>('/organization'),
   user: () => json<UserState>('/user'),
