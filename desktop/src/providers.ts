@@ -11,10 +11,17 @@ export function candidates(tool: Tool, platform: NodeJS.Platform, env: NodeJS.Pr
   const bin = (...parts: string[]) => paths.join(home, ...parts);
   const dirs = (env.PATH || env.Path || '').split(paths.delimiter).map(dir => dir.trim().replace(/^"|"$/g, ''));
   dirs.push(bin('.local', 'bin'), bin('.npm-global', 'bin'), bin('.volta', 'bin'), bin('.bun', 'bin'), bin('.claude', 'local'));
+  if (env.NPM_CONFIG_PREFIX) dirs.push(win ? env.NPM_CONFIG_PREFIX : paths.join(env.NPM_CONFIG_PREFIX, 'bin'));
+  if (env.VOLTA_HOME) dirs.push(paths.join(env.VOLTA_HOME, 'bin'));
   if (win) {
+    if (env.NVM_SYMLINK) dirs.push(env.NVM_SYMLINK);
+    dirs.push(paths.join(env.LOCALAPPDATA || bin('AppData', 'Local'), 'Volta', 'bin'));
     dirs.push(paths.join(env.APPDATA || bin('AppData', 'Roaming'), 'npm'), bin('scoop', 'shims'),
       paths.join(env.LOCALAPPDATA || bin('AppData', 'Local'), 'Microsoft', 'WinGet', 'Links'));
   } else {
+    if (env.NVM_BIN) dirs.push(env.NVM_BIN);
+    dirs.push(bin('.yarn', 'bin'), bin('.local', 'share', 'pnpm'), '/home/linuxbrew/.linuxbrew/bin', '/snap/bin');
+    if (platform === 'darwin') dirs.push(bin('Library', 'pnpm'));
     dirs.push('/usr/local/bin', '/usr/bin', '/opt/homebrew/bin', bin('.asdf', 'shims'));
     if (platform === 'darwin' && tool === 'codex') {
       dirs.push('/Applications/Codex.app/Contents/Resources', bin('Applications', 'Codex.app', 'Contents', 'Resources'));

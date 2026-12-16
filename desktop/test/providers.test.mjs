@@ -44,3 +44,20 @@ test('discovery only checks executable metadata and sees newly installed tools o
   assert.deepEqual(await detect(), { codex: true, claude: false });
   await assert.rejects(access(marker), { code: 'ENOENT' });
 });
+
+test('desktop launches without PATH find package manager installs and discard stale results', async () => {
+  for (const [platform, home, env, codex, claude] of [
+    ['win32', 'C:/Users/A', { NVM_SYMLINK: 'D:/node' }, 'D:/node/codex.cmd', 'C:/Users/A/AppData/Local/Volta/bin/claude.exe'],
+    ['darwin', '/Users/a', { NPM_CONFIG_PREFIX: '/opt/npm' }, '/Users/a/Library/pnpm/codex', '/opt/npm/bin/claude'],
+    ['linux', '/home/a', {}, '/home/linuxbrew/.linuxbrew/bin/codex', '/home/a/.local/share/pnpm/claude']
+  ]) {
+    const files = new Set([codex, claude]);
+    const probe = async file => {
+      if (files.has(file.replaceAll('\\', '/'))) return true;
+      throw new Error('broken shim');
+    };
+    assert.deepEqual(await detectProviders(env, home, platform, probe), { codex: true, claude: true });
+    files.delete(claude);
+    assert.deepEqual(await detectProviders(env, home, platform, probe), { codex: true, claude: false });
+  }
+});
