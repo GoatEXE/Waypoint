@@ -1,0 +1,9 @@
+﻿.routine-box { display: flex; flex-direction: column; gap: 14px; padding: 20px; overflow-wrap: anywhere; }
+.routine-box h2 { font-size: 17px; font-weight: 550; margin: 0; }
+.routine-box p { margin: 0; color: var(--muted); }
+.routine-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.routine-actions :is(h1,h2) { margin-right: auto; }
+.routine-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.routine-box .input { width: 100%; min-width: 0; }
+.routine-run { border-top: 1px solid var(--line); padding-top: 12px; }
+.routine-run strong { text-transform: capitalize; }

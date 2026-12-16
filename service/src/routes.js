@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { publicConfig } from './config.js';
 import { ATTACHMENT_UPLOAD_MAX_BYTES, isImageAttachment } from './attachments.js';
 import { badRequest, forbidden, payloadTooLarge, toErrorResponse, unsupportedMediaType } from './errors.js';
+import { preview } from './routines.js';
 import { ArtifactLibrary } from './artifacts.js';
 import { cacheableRead } from './readCache.js';
 
@@ -63,9 +64,15 @@ function createJsonHandler(logger, dispatch) {
   };
 }
 
-async function route(request, url, { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger, desktop }) {
+async function route(request, url, { routines, config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger, desktop }) {
   const { pathname } = url;
   const method = request.method;
+  if (pathname === '/routines' && method === 'GET') return { body: await routines.list() };
+  if (pathname === '/routines/preview' && method === 'POST') return { body: preview(await readBody(request)) };
+  if (pathname === '/routines' && method === 'POST') return { status: 201, body: await routines.save(await readBody(request)) };
+  const routine = pathname.match(/^\/routines\/([a-f0-9-]+)$/);
+  if (routine && method === 'PUT') return { body: await routines.save(await readBody(request), { id: routine[1] }) };
+  if (routine && method === 'POST') return { body: await routines.action(routine[1], (await readBody(request)).action) };
   if (boardroom && pathname.startsWith('/board')) {
     if (method === 'GET' && pathname === '/board') return { body: await boardroom.describe() };
     if (method === 'POST' && pathname === '/board/meetings') return { status: 202, body: await boardroom.convene(await readBody(request), 'user') };
@@ -217,12 +224,17 @@ async function route(request, url, { config, store, organization, users, profile
   }
   match = pathname.match(/^\/projects\/([^/]+)$/);
   if (method === 'GET' && match) return { body: await store.getProject(decodeRouteParam(match[1])) };
-  if (method === 'DELETE' && match) return { body: await store.deleteProject(decodeRouteParam(match[1])) };
+  if (method === 'DELETE' && match) {
+    const id = decodeRouteParam(match[1]);
+    await routines?.pauseProject(id);
+    return { body: await store.deleteProject(id) };
+  }
   if (method === 'PATCH' && match) {
     const patch = await readBody(request);
     const id = decodeRouteParam(match[1]);
     const project = await store.updateProject(id, patch);
     if (patch.archived) {
+      await routines?.pauseProject(id);
       const tasks = (await board.list()).tasks.filter(t => t.projectId === id && ['triage', 'todo', 'ready', 'running'].includes(t.status));
       const results = await Promise.allSettled(tasks.map(t => board.act(t.id, { action: 'block', reason: 'Project archived' })));
       if (results.some(r => r.status === 'rejected')) throw badRequest('Project archived. Some tasks could not be paused. Review active work and retry archive.');
@@ -232,14 +244,14 @@ async function route(request, url, { config, store, organization, users, profile
   return NOT_FOUND;
 }
 
-async function bridgeTool(request, { config, store, hermes, github, board, pods, boardroom, projectSync }) {
+async function bridgeTool(request, { config, store, hermes, github, board, pods, boardroom, projectSync, routines }) {
   const body = await readBody(request);
   const tool = String(body.tool || '');
   const args = body.args || {};
   if (!bearerMatches(request.headers.authorization, config.bridge.token)) throw forbidden('Waypoint bridge token is required');
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw badRequest('args must be an object');
   let result;
-  try { result = await ceoControlTool(tool, args, { config, store, github, board, pods, boardroom, projectSync }); }
+  try { result = await ceoControlTool(tool, args, { config, store, github, board, pods, boardroom, projectSync, routines }); }
   catch (error) {
     if (tool !== 'health') hermes.recordCeoAction?.(tool, String(error.message || 'failed'), 'error');
     throw error;
@@ -248,8 +260,9 @@ async function bridgeTool(request, { config, store, hermes, github, board, pods,
   return result;
 }
 
-async function ceoControlTool(tool, args, { config, store, github, board, pods, boardroom, projectSync }) {
+async function ceoControlTool(tool, args, { config, store, github, board, pods, boardroom, projectSync, routines }) {
   if (tool === 'health') return { ok: true, service: config.serviceName };
+  if (tool === 'propose_routine') return routines.save(args, { proposal: true });
   if (tool === 'list_board' && boardroom) { assertFields(args, []); return boardroom.describe(); }
   if (tool === 'convene_board' && boardroom) {
     const meeting = await boardroom.convene(args, 'ceo');

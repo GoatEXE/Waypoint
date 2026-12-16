@@ -15,6 +15,7 @@ import { KanbanBoard } from './kanban.js';
 import { Pods } from './pods.js';
 import { SeatFeedback } from './seatFeedback.js';
 import { Board } from './board.js';
+import { Routines } from './routines.js';
 import { ProjectSync } from './projectSync.js';
 import { DevMode } from './devMode.js';
 import { createBridgeHandler, createHandler } from './routes.js';
@@ -52,8 +53,11 @@ export async function createApp(env = process.env, { desktop = false, wrapBridge
   if (!desktop && config.hermes.autoStart) void reconcile();
 
   const reads = new ReadCache({ logger });
-  const context = { config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger, reads, desktop };
+  const routines = new Routines({ config, board, store, orgSeats, hermes, logger });
+  const context = { routines, config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger, reads, desktop };
   const server = http.createServer(createHandler(context));
+  server.on('listening', () => routines.start());
+  server.on('close', () => routines.stop());
   const bridgeServer = http.createServer(wrapBridge(createBridgeHandler(context), context));
   return { ...context, server, bridgeServer, reconcile };
 }

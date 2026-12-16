@@ -167,11 +167,25 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const attachmentUrl = (id: string) => `/api/hermes/ceo/attachments/${encodeURIComponent(id)}`;
 
+export interface RoutineInput { name: string; instructions: string; project: string; owner: string; cron: string; zone: string }
+export interface Routine extends RoutineInput {
+  id: string; summary: string; next: string | null; paused: boolean; deleted?: boolean; proposal?: boolean;
+  runs: { at: string; zone?: string; taskId?: string; status: string; reason?: string }[];
+}
+export interface RoutineData {
+  routines: Routine[]; available: boolean; dryRun: boolean;
+  alerts: { id: string; routineId: string; name: string; message: string; at: string }[];
+}
+
 export interface Artifact { id: string; name: string; type: string; taskId: string; title: string; source: string; seat: string | null; projectId: string | null; date: string | null }
 
 const skillQuery = (seat: string) => seat === 'ceo' ? '' : '?seat=' + encodeURIComponent(seat);
 
 export const api = {
+  routines: () => json<RoutineData>('/routines'),
+  previewRoutine: (cron: string, zone: string) => json<{ summary: string; next: string[] }>('/routines/preview', { method: 'POST', body: JSON.stringify({ cron, zone }) }),
+  saveRoutine: (input: RoutineInput & { paused: boolean }, id?: string) => json<Routine>(id ? '/routines/' + id : '/routines', { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
+  routineAction: (id: string, action: string) => json('/routines/' + id, { method: 'POST', body: JSON.stringify({ action }) }),
   artifacts: () => json<{ items: Artifact[] }>('/artifacts'),
   config: () => json<AppConfig>('/config'),
   organization: () => json<OrganizationState>('/organization'),

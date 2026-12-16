@@ -14,6 +14,8 @@
     "reset": "node --env-file-if-exists=.env scripts/reset.mjs",
     "live-check": "node scripts/live-check.mjs"
   },
-  "dependencies": {},
-  "devDependencies": {}
+  "dependencies": {
+    "croner": "11.1.0",
+    "cronstrue": "3.69.0"
+  }
 }
