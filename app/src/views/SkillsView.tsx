@@ -25,8 +25,13 @@ const FILTERS: { id: SkillAvailabilityFilter; label: string }[] = [
   { id: 'added', label: 'Added' },
 ];
 
-export function SkillsView({ name }: { name?: string }) {
-  const [inventory, setInventory] = useState<HermesSkillInventory | null>(() => recent(api.hermesSkills) ?? null);
+import { useStore } from '../store';
+
+export function SkillsView({ name, agent }: { name?: string; agent: string }) {
+  const readOnly = useStore().state.config?.dryRun && agent !== 'ceo';
+  const profile = '/seats/' + encodeURIComponent(agent);
+  const base = profile + '/skills';
+  const [inventory, setInventory] = useState<HermesSkillInventory | null>(() => recent(() => api.hermesSkills(agent)) ?? null);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState<{ name: string; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -39,7 +44,7 @@ export function SkillsView({ name }: { name?: string }) {
     const current = ++request.current;
     setLoading(true);
     try {
-      const next = await api.hermesSkills();
+      const next = await api.hermesSkills(agent);
       if (current !== request.current) return;
       setInventory(next);
       setError('');
@@ -68,7 +73,7 @@ export function SkillsView({ name }: { name?: string }) {
     setPending(current => ({ ...current, [skill.name]: true }));
     setInventory(current => current ? replaceSkill(current, optimistic) : current);
     try {
-      const updated = updatedSkillFromResponse(await api.setHermesSkillEnabled(skill.name, nextEnabled));
+      const updated = updatedSkillFromResponse(await api.setHermesSkillEnabled(skill.name, nextEnabled, agent));
       setInventory(current => current ? replaceSkill(current, updated) : current);
     } catch (e) {
       setInventory(previous);
@@ -83,7 +88,7 @@ export function SkillsView({ name }: { name?: string }) {
 
   if (name) return (
     <div className="page catalog skills-page">
-      <Link className="skills-back" to="/skills"><ChevronLeftIcon /> Skills</Link>
+      <Link className="skills-back" to={base}><ChevronLeftIcon /> {agent} · Skills</Link>
       {error && <div role="alert">{error}</div>}
       {state === 'loading' && <div role="status">Loading skill…</div>}
       {state === 'stopped' && <div className="empty">Start the CEO in Settings to read this skill.</div>}
@@ -96,14 +101,14 @@ export function SkillsView({ name }: { name?: string }) {
               <div className="skill-meta">{[skillSourceLabel(selected), selected.category, controlsReady && skillAvailabilityLabel(selected)].filter(Boolean).join(' · ')}</div>
             </div>
             {controlsReady && !selected.locked && (
-              <button className="btn btn-ghost" disabled={pending[name]} onClick={() => toggleSkill(selected, !selected.enabled)}>
+              <button className="btn btn-ghost" disabled={readOnly || pending[name]} onClick={() => toggleSkill(selected, !selected.enabled)}>
                 {pending[name] ? 'Saving…' : selected.enabled ? 'Disable skill' : 'Enable skill'}
               </button>
             )}
           </div>
           {selected.locked && <div className="skill-meta">{lockedSkillExplanation(selected)}</div>}
           {actionError?.name === name && <div role="alert">Change not saved. {actionError.message}</div>}
-          <SkillInstructions key={name} name={name} />
+          <SkillInstructions key={name} name={name} agent={agent} />
         </>
       )}
     </div>
@@ -111,7 +116,8 @@ export function SkillsView({ name }: { name?: string }) {
 
   return (
     <div className="page catalog skills-page">
-      <WorkspaceHead title="Skills" />
+      <Link className="skills-back" to={profile} >← {agent}</Link>
+      <WorkspaceHead title="Skills" lede="Availability applies to this profile. Built-in instructions may be shared." />
       <div className="skills-toolbar">
         <label className="skills-search-wrap">
           <SearchIcon />
@@ -137,7 +143,7 @@ export function SkillsView({ name }: { name?: string }) {
         <div aria-label="Installed skills" role="list">
           {visibleSkills.map(skill => (
             <div key={skill.name} role="listitem">
-              <Link className="skill-row" to={'/skills/' + encodeURIComponent(skill.name)}>
+              <Link className="skill-row" to={base + '/' + encodeURIComponent(skill.name)}>
                 <span className="catalog-copy">
                   <strong>{skill.name}</strong>
                   {skill.description && <small>{skill.description}</small>}
@@ -153,7 +159,7 @@ export function SkillsView({ name }: { name?: string }) {
   );
 }
 
-function SkillInstructions({ name }: { name: string }) {
+function SkillInstructions({ name, agent }: { name: string; agent: string }) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -161,13 +167,13 @@ function SkillInstructions({ name }: { name: string }) {
   useEffect(() => {
     let active = true;
     setError('');
-    api.hermesSkill(name).then(({ skill, message }) => {
+    api.hermesSkill(name, agent).then(({ skill, message }) => {
       if (!active) return;
       if (skill?.instructions == null) setError(message || 'The service could not provide instructions for this skill.');
       else setText(skill.instructions);
     }).catch(err => { if (active) setError(errorText(err)); });
     return () => { active = false; };
-  }, [name, attempt]);
+  }, [agent, name, attempt]);
 
   return (
     <article className="skill-instructions" aria-label="Skill instructions">

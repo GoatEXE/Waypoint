@@ -92,6 +92,7 @@ async function route(request, url, { config, store, organization, users, profile
   if (profileMatch && orgSeats) {
     const seat = decodeRouteParam(profileMatch[1]);
     if (method === 'GET') return { body: await orgSeats.profile(seat) };
+    if (method === 'PATCH' && config.dryRun) throw forbidden('Seat settings are read-only in dry run.');
     if (method === 'PATCH') return { body: await orgSeats.updateProfile(seat, await readBody(request)) };
   }
   if (pathname === '/org/seats' && orgSeats) {
@@ -146,10 +147,15 @@ async function route(request, url, { config, store, organization, users, profile
   }
 
   if (method === 'GET' && pathname === '/hermes/status') return { body: await hermes.status({ nativeAuth: url.searchParams.get('nativeAuth') === 'fresh' ? 'fresh' : 'cached' }) };
-  if (method === 'GET' && pathname === '/hermes/skills') return { body: await hermes.skills() };
+  const skillSeat = url.searchParams.get('seat') ?? 'ceo';
+  if (pathname === '/hermes/skills' || pathname.startsWith('/hermes/skills/')) {
+    if (skillSeat !== 'ceo' && !(await orgSeats.list()).seats.some(s => s.id === skillSeat)) throw forbidden('Unknown seat');
+    if (method === 'PUT' && config.dryRun && skillSeat !== 'ceo') throw forbidden('Skills are read-only in dry run.');
+  }
+  if (method === 'GET' && pathname === '/hermes/skills') return { body: await hermes.skills(skillSeat) };
   let match = pathname.match(/^\/hermes\/skills\/(.+)$/);
-  if (method === 'GET' && match) return { body: await hermes.skill(decodeRouteParam(match[1])) };
-  if (method === 'PUT' && match) return { body: await hermes.setSkillEnabled(decodeRouteParam(match[1]), await readBody(request)) };
+  if (method === 'GET' && match) return { body: await hermes.skill(decodeRouteParam(match[1]), skillSeat) };
+  if (method === 'PUT' && match) return { body: await hermes.setSkillEnabled(decodeRouteParam(match[1]), await readBody(request), skillSeat) };
   if (method === 'GET' && pathname === '/hermes/ceo/conversation') return { body: await hermes.ceoConversation(url.searchParams.get('threadId') || undefined) };
   if (method === 'GET' && pathname === '/hermes/ceo/threads') return { body: await ceoThreads(board, hermes) };
   const ceoThreadMatch = pathname.match(/^\/hermes\/ceo\/threads\/([^/]+)$/);

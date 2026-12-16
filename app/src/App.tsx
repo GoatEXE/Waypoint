@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Directory } from './views/Directories';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { parseRoute } from './routes';
 import { useStore } from './store';
 import { Sidebar } from './components/Sidebar';
@@ -41,11 +42,13 @@ function View() {
     case 'github': return <GitHubCallbackView step={r.id!} />;
     case 'task': return <TaskView id={r.id!} />;
     case 'pod': return <PodView name={r.id!} />;
+    case 'seats': return <Directory />;
+    case 'pods': return <Directory pods />;
     case 'seat': return <SeatView id={r.id!} />;
     case 'inbox': return <MessageInboxView />;
     case 'routines': return <RoutinesView />;
     case 'artifacts': return <ArtifactsView />;
-    case 'skills': return <SkillsView name={r.id} />;
+    case 'skills': return r.agent ? <SkillsView key={r.agent} agent={r.agent} name={r.id} /> : <Navigate replace to={'/seats/ceo/skills' + (r.id ? '/' + encodeURIComponent(r.id) : '')} />;
     case 'connectors': return <ConnectorsView />;
     case 'settings': return <SettingsView />;
     case 'help': return <HelpView />;
@@ -87,7 +90,7 @@ export function App() {
         <RuntimeBanner />
         <main ref={mainRef} className="main-scroll">
 
-          <div key={pathname.startsWith('/skills/') ? '/skills' : pathname} className="route-enter"><View /></div>
+          <div key={pathname.replace(/(\/seats\/[^/]+\/skills)\/.*$/, '$1')} className="route-enter"><View /></div>
         </main>
       </div>
       {paneShown && <RightPane closing={!state.pane.open} />}

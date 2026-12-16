@@ -47,6 +47,11 @@ export function SeatProfileEditor({ id }: { id: string }) {
   const patch = changes(saved, draft);
   const dirty = Object.keys(patch).length > 0;
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(d => d && { ...d, [key]: value });
+  if (id === 'ceo') return <div className="stack" style={{ gap: 18 }}>
+    <p>{draft.model.provider} · {draft.model.default}</p>
+    <TextSection label="Soul" hint="CEO instructions" rows={8} value={draft.soul} disabled onChange={() => {}} />
+    <TextSection label="Memory" hint="Durable CEO memory" rows={8} value={draft.memory} disabled onChange={() => {}} />
+  </div>;
   const models = catalog?.providers.find(p => p.id === draft.model.provider)?.models.map(m => m.id) || [];
   const providers = connectedProviders(state.runtime.status, saved.model.provider);
   const modelOptions = draft.model.default && !models.includes(draft.model.default) ? [draft.model.default, ...models] : models;
@@ -61,15 +66,15 @@ export function SeatProfileEditor({ id }: { id: string }) {
     <section className="card stack" style={{ padding: 16, gap: 16 }} aria-label="Seat profile">
       <label className="field"><span className="field-label">Description</span>
         <span className="field-hint">What this seat does. The CEO uses it to pick who gets a task.</span>
-        <textarea className="input" rows={2} value={draft.description} maxLength={200} disabled={busy} onChange={e => set('description', e.target.value)} />
+        <textarea className="input" rows={2} value={draft.description} maxLength={200} disabled={state.config?.dryRun || busy} onChange={e => set('description', e.target.value)} />
       </label>
       <label className="board-toggle">
-        <input type="checkbox" checked={Boolean(draft.board)} disabled={busy} onChange={e => set('board', e.target.checked)} />
+        <input type="checkbox" checked={Boolean(draft.board)} disabled={state.config?.dryRun || busy} onChange={e => set('board', e.target.checked)} />
         <span><span className="field-label">Board member</span><span className="field-hint">Takes part in board meetings, where leadership weighs in on big decisions.</span></span>
       </label>
       <div className="task-field-grid">
         <label className="field"><span className="field-label">Provider</span>
-          <select className="input" value={draft.model.provider} disabled={busy} onChange={e => {
+          <select className="input" value={draft.model.provider} disabled={state.config?.dryRun || busy} onChange={e => {
             const provider = e.target.value;
             const fallback = catalog?.providers.find(p => p.id === provider)?.default || '';
             set('model', { provider, default: fallback });
@@ -80,19 +85,19 @@ export function SeatProfileEditor({ id }: { id: string }) {
           {!providers.some(p => p.id !== saved.model.provider) && <span className="field-hint">Connect another provider in Connectors to switch.</span>}
         </label>
         <label className="field"><span className="field-label">Model</span>
-          <select className="input mono" value={draft.model.default} disabled={busy || !modelOptions.length} onChange={e => set('model', { ...draft.model, default: e.target.value })}>
+          <select className="input mono" value={draft.model.default} disabled={state.config?.dryRun || busy || !modelOptions.length} onChange={e => set('model', { ...draft.model, default: e.target.value })}>
             {!modelOptions.length && <option value={draft.model.default}>{draft.model.default || 'Loading models…'}</option>}
             {modelOptions.map(m => <option key={m} value={m}>{m}</option>)}
           </select>
         </label>
       </div>
-      <TextSection label="Soul" hint="The seat's personality and standing instructions (SOUL.md)." rows={10} value={draft.soul} disabled={busy} onChange={v => set('soul', v)} />
-      <TextSection label="Memory" hint="What the seat has learned and saved for itself (MEMORY.md)." rows={6} value={draft.memory} disabled={busy} onChange={v => set('memory', v)} />
-      <TextSection label="About you" hint="What the seat remembers about you (USER.md)." rows={6} value={draft.user} disabled={busy} onChange={v => set('user', v)} />
+      <TextSection label="Soul" hint="The seat's personality and standing instructions (SOUL.md)." rows={10} value={draft.soul} disabled={state.config?.dryRun || busy} onChange={v => set('soul', v)} />
+      <TextSection label="Memory" hint="What the seat has learned and saved for itself (MEMORY.md)." rows={6} value={draft.memory} disabled={state.config?.dryRun || busy} onChange={v => set('memory', v)} />
+      <TextSection label="About you" hint="What the seat remembers about you (USER.md)." rows={6} value={draft.user} disabled={state.config?.dryRun || busy} onChange={v => set('user', v)} />
       {error && <div role="alert" className="form-error">{error}</div>}
       <div style={{ display: 'flex', gap: 8, position: 'sticky', bottom: 0, paddingTop: 8, background: 'var(--surface)' }}>
-        <button className="btn btn-primary" disabled={!dirty || busy || !draft.description.trim()} onClick={() => void save()}>{busy ? 'Saving…' : 'Save changes'}</button>
-        {dirty && <button className="btn btn-ghost" disabled={busy} onClick={() => setDraft(saved)}>Discard</button>}
+        <button className="btn btn-primary" disabled={state.config?.dryRun || !dirty || busy || !draft.description.trim()} onClick={() => void save()}>{busy ? 'Saving…' : 'Save changes'}</button>
+        {dirty && <button className="btn btn-ghost" disabled={state.config?.dryRun || busy} onClick={() => setDraft(saved)}>Discard</button>}
       </div>
     </section>
   );

@@ -753,3 +753,23 @@ test('native provider discovery rejects negative statuses and unrelated diagnost
   const hermes = new HermesRuntime(config(), undefined, async () => ({ code: 0, stdout: 'openai-codex: logged in', stderr: '' }));
   assert.equal((await hermes.nativeAuthStatus('openai-codex', { fresh: true })).authenticated, true);
 });
+
+test('skill reads and updates select only the requested profile before Hermes imports', async () => {
+  const calls = [];
+  const payload = { ok: true, skills: [{ name: 'writer', enabled: true, source: 'local' }] };
+  const runtime = new HermesRuntime(config(), undefined, skillsRunner(calls, JSON.stringify(payload)));
+  for (const agent of ['design', 'writer', 'ceo']) {
+    const inventory = await runtime.skills(agent);
+    assert.equal(inventory.scope, agent);
+    const script = calls.at(-1).args.at(-1);
+    if (agent === 'ceo') assert.doesNotMatch(script, /home = root/);
+    else {
+      assert.ok(script.includes("home = root / 'profiles' / " + JSON.stringify(agent)));
+      assert.ok(script.indexOf("os.environ['HERMES_HOME'] = str(home)") < script.indexOf('from hermes_cli'));
+    }
+  }
+  await runtime.setSkillEnabled('writer', { enabled: true }, 'design');
+  assert.match(calls.at(-1).args.at(-1), /profiles' \/ "design"/);
+  await assert.rejects(runtime.skills('../ceo'), { status: 400 });
+  await assert.rejects(runtime.setSkillEnabled('waypoint-seat', { enabled: false }, 'writer'), { status: 409 });
+});

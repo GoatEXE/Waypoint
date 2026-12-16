@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, recent, type OrgSeat } from '../api';
 import { SeatIcon } from '../components/SeatIcon';
 import { HermesPortalLink } from '../components/HermesPortalLink';
@@ -20,7 +21,7 @@ export function SeatView({ id }: { id: string }) {
     return () => { active = false; window.clearInterval(timer); };
   }, [id, loadBoard]);
 
-  if (seats && !seat) return <div className="page" style={{ maxWidth: 920, gap: 12 }}><div className="eyebrow">SEAT</div><h1 className="h1">Seat not found</h1><p className="lede">No seat is named <span className="mono">{id}</span>.</p></div>;
+  if (id !== 'ceo' && seats && !seat) return <div className="page" style={{ maxWidth: 920, gap: 12 }}><div className="eyebrow">SEAT</div><h1 className="h1">Seat not found</h1><p className="lede">No seat is named <span className="mono">{id}</span>.</p></div>;
 
   return (
     <div className="page" style={{ maxWidth: 920, gap: 28 }}>
@@ -30,7 +31,9 @@ export function SeatView({ id }: { id: string }) {
         {seat && <div className="meta-row" style={{ alignItems: 'center' }}><HermesPortalLink target={id} /></div>}
       </div>
 
-      <SeatProfileEditor id={id} />
+      <div><Link className="text-link" to={'/seats/' + encodeURIComponent(id) + '/skills'}>View skills →</Link></div>
+      {id === 'ceo' && <Link className="text-link" to="/settings">Manage CEO model in Settings</Link>}
+      <SeatProfileEditor key={id} id={id} />
     </div>
   );
 }
