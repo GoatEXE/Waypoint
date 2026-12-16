@@ -143,6 +143,23 @@ async function route(request, url, { config, store, organization, users, profile
   if (method === 'GET' && pathname === '/hermes/ceo/conversation') return { body: await hermes.ceoConversation(url.searchParams.get('threadId') || undefined) };
   if (method === 'GET' && pathname === '/hermes/ceo/threads') return { body: await ceoThreads(board, hermes) };
   const ceoThreadMatch = pathname.match(/^\/hermes\/ceo\/threads\/([^/]+)$/);
+  const createChat = method === 'POST' && pathname === '/hermes/ceo/threads';
+  if (createChat || (method === 'PATCH' && ceoThreadMatch)) {
+    const input = await readBody(request);
+    assertFields(input, ['title', 'projectId', 'settled', 'addTask', 'removeTask']);
+    if ('projectId' in input && input.projectId !== null) {
+      const project = await store.getProject(input.projectId);
+      if (project.archived) throw badRequest('Choose an ongoing project.');
+    }
+    if ('addTask' in input) {
+      if (typeof input.addTask !== 'string' || !input.addTask) throw badRequest('Choose a task.');
+      input.addTask = (await board.show(input.addTask)).id;
+    }
+    const id = createChat ? null : decodeRouteParam(ceoThreadMatch[1]);
+    return { status: createChat ? 201 : 200, body: await hermes.updateCeoThread(id, input) };
+  }
+  const stopMatch = pathname.match(/^\/hermes\/ceo\/threads\/([^/]+)\/stop$/);
+  if (method === 'POST' && stopMatch) return { body: hermes.stopCeoThread(decodeRouteParam(stopMatch[1])) };
   if (method === 'DELETE' && ceoThreadMatch) return { body: await hermes.deleteCeoThread(decodeRouteParam(ceoThreadMatch[1])) };
   if (method === 'POST' && pathname === '/hermes/ceo/attachments') return { status: 201, body: await hermes.saveAttachment(await readBody(request, ATTACHMENT_UPLOAD_MAX_BYTES)) };
   const attachmentMatch = pathname.match(/^\/hermes\/ceo\/attachments\/([^/]+)$/);
@@ -299,13 +316,16 @@ async function ceoThreads(board, hermes) {
   const tasks = (await board.list().catch(() => ({ tasks: [] }))).tasks.filter((task) => task.status !== 'archived');
   const taskThreads = tasks.map((task) => {
     const thread = byId.get(task.id);
-    return { threadId: task.id, title: task.title, ref: task.ref, status: task.status, messageCount: thread?.messageCount || 0, updatedAt: thread?.updatedAt || task.createdAt, lastText: thread?.lastText || '' };
+    return { working: thread?.working, projectId: task.projectId, threadId: task.id, title: task.title, ref: task.ref, status: task.status, messageCount: thread?.messageCount || 0, updatedAt: thread?.updatedAt || task.createdAt, lastText: thread?.lastText || '' };
   }).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  return { busyThreadId, threads: [{ ...general, title: 'General', ref: null, status: null }, ...taskThreads] };
+  const known = new Set(tasks.map(task => task.id));
+  const saved = threads.filter(t => t.threadId !== 'general' && !known.has(t.threadId))
+    .map(t => ({ title: 'Task ' + t.threadId, ref: null, status: null, ...t }));
+  return { busyThreadId, threads: [{ ...general, title: 'General', ref: null, status: null }, ...taskThreads, ...saved] };
 }
 
 async function taskThreadContext(board, threadId) {
-  if (threadId === 'general') return '';
+  if (threadId === 'general' || String(threadId).startsWith('chat_')) return '';
   const task = await board.show(threadId).catch((error) => { throw error.status === 404 ? badRequest('threadId does not match a board task') : error; });
   return [
     `This conversation is about board task ${task.ref || task.id} (${task.id}): ${task.title}`,

@@ -35,6 +35,7 @@ const CEO_STATE_FILE = 'hermes-ceo-state.json';
 const CEO_CONVERSATION_NAME_RE = /^waypoint-ceo-[A-Za-z0-9_.:-]{8,80}$/;
 const CEO_THREADS_DIR = 'ceo-threads';
 const GENERAL_THREAD = 'general';
+const CHAT_RE = /^chat_[0-9a-f]{32}$/;
 const TASK_THREAD_RE = /^t_[0-9a-f]{6,32}$/;
 const THREAD_CONTEXT_MAX = 9000;
 const SKILL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -69,7 +70,9 @@ export class HermesRuntime {
     this.skillMutationLock = Promise.resolve();
     this.organization = null;
     this.users = null;
-    this.liveTurn = null;
+    this.turns = new Map();
+    this.threadLocks = new Set();
+    this.chatSummaries = new Map();
   }
 
   runHermes(args, options = {}) {
@@ -176,8 +179,8 @@ export class HermesRuntime {
   async ceoConversation(threadId = GENERAL_THREAD) {
     const id = normalizeThreadId(threadId);
     const conversation = await this.readCeoConversation(id);
-    const live = this.liveTurn?.threadId === id ? publicLiveTurn(this.liveTurn) : null;
-    return { threadId: id, sessionId: conversation.sessionId, messages: live ? conversation.messages : markInterruptedTurn(conversation.messages), live, busyThreadId: this.liveTurn?.threadId || null };
+    const live = this.turns.has(id) ? publicLiveTurn(this.turns.get(id)) : null;
+    return { threadId: id, sessionId: conversation.sessionId, messages: live ? conversation.messages : markInterruptedTurn(conversation.messages), live, busyThreadId: live ? id : null };
   }
 
   async listCeoThreads() {
@@ -189,25 +192,69 @@ export class HermesRuntime {
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     for (const name of names) {
       const id = name.replace(/\.json$/, '');
-      if (!name.endsWith('.json') || !TASK_THREAD_RE.test(id)) continue;
-      threads.push(threadSummary(id, await this.readCeoConversation(id)));
+      if (!name.endsWith('.json') || !TASK_THREAD_RE.test(id) && !CHAT_RE.test(id)) continue;
+      try {
+        const summary = this.chatSummaries.get(id) ?? threadSummary(id, await this.readCeoConversation(id));
+        if (CHAT_RE.test(id) && !this.threadLocks.has(id) && !this.chatSummaries.has(id)) this.chatSummaries.set(id, summary);
+        threads.push({ ...summary });
+      }
+      catch (error) { if (error.status !== 404) throw error; }
     }
-    return { threads, busyThreadId: this.liveTurn?.threadId || null };
+    for (const thread of threads) thread.working = this.turns.has(thread.threadId);
+    return { threads, busyThreadId: this.turns.keys().next().value || null };
+  }
+
+  lockThread(id) {
+    if (this.threadLocks.has(id)) throw conflict('A reply is already active. Wait for the CEO to finish working or stop the reply.', { busyThreadId: id });
+    this.threadLocks.add(id);
+  }
+
+  async updateCeoThread(threadId, input) {
+    const id = threadId === null ? 'chat_' + randomUUID().replaceAll('-', '') : normalizeThreadId(threadId);
+    if (!CHAT_RE.test(id)) throw badRequest('Choose a named conversation.');
+    this.lockThread(id);
+    try {
+      const chat = threadId === null ? { messages: [], sessionId: null, meta: { createdAt: new Date().toISOString(), taskIds: [], settled: false, projectId: null } } : await this.readCeoConversation(id);
+      const meta = chat.meta;
+      if (threadId === null || 'title' in input) {
+        if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > 120) throw badRequest('Enter a conversation title up to 120 characters.');
+        meta.title = input.title.trim();
+      }
+      if ('projectId' in input) meta.projectId = input.projectId;
+      if ('settled' in input) {
+        if (typeof input.settled !== 'boolean') throw badRequest('Expected a settled flag.');
+        meta.settled = input.settled;
+      }
+      if (input.addTask) meta.taskIds = [...new Set([...meta.taskIds, input.addTask])];
+      if (input.removeTask) meta.taskIds = meta.taskIds.filter(task => task !== input.removeTask);
+      await this.writeCeoConversation(chat, id);
+      return threadSummary(id, chat);
+    } finally {
+      this.threadLocks.delete(id);
+    }
+  }
+
+  stopCeoThread(threadId) {
+    const turn = this.turns.get(normalizeThreadId(threadId));
+    if (!turn) throw conflict('This reply has already finished.');
+    turn.stopped = true;
+    if (turn.child) turn.child.kill('SIGTERM');
+    return { stopping: true };
   }
 
   async deleteCeoThread(threadId) {
     const id = normalizeThreadId(threadId);
     if (id === GENERAL_THREAD) throw badRequest('The General thread cannot be deleted.');
-    if (this.ceoTurnInFlight) throw conflict('The CEO is working. Wait for the reply to finish, then delete the thread.', { busyThreadId: this.liveTurn?.threadId || null });
-    this.ceoTurnInFlight = true;
+    this.lockThread(id);
     try {
       const conversation = await this.readCeoConversation(id);
       if (conversation.sessionId) await this.retireCeoSession(conversation.sessionId, id);
-      await this.renewCeoThreadName(id);
+      if (!CHAT_RE.test(id)) await this.renewCeoThreadName(id);
       await fs.rm(this.ceoConversationPath(id), { force: true });
+      this.chatSummaries.delete(id);
       return { deleted: true, threadId: id };
     } finally {
-      this.ceoTurnInFlight = false;
+      this.threadLocks.delete(id);
     }
   }
 
@@ -226,8 +273,9 @@ export class HermesRuntime {
   }
 
   recordCeoAction(name, detail, status = 'ok') {
-    if (!this.liveTurn) return;
-    pushActivity(this.liveTurn.activity, { kind: 'action', name, detail: activityDetail(detail, [this.config.bridge.token]), status });
+    if (this.turns.size !== 1) return;
+    const [turn] = this.turns.values();
+    pushActivity(turn.activity, { kind: 'action', name, detail: activityDetail(detail, [this.config.bridge.token]), status });
   }
 
   saveAttachment(input) {
@@ -245,19 +293,24 @@ export class HermesRuntime {
     const userExtra = shared.length ? { attachments: shared } : {};
     const threadId = normalizeThreadId(input?.threadId);
     const context = typeof input?.context === 'string' ? input.context.slice(0, THREAD_CONTEXT_MAX) : '';
-    if (this.ceoTurnInFlight) throw conflict('A CEO turn is already active. Wait for it to finish before sending another message.', { busyThreadId: this.liveTurn?.threadId || null });
-    this.ceoTurnInFlight = true;
+    this.lockThread(threadId);
     let before = { sessionId: null, messages: [] };
     const turn = { threadId, startedAt: new Date().toISOString(), message: redactSensitiveText(message, [this.config.bridge.token]), attachments: shared, activity: [] };
-    this.liveTurn = turn;
+    this.turns.set(threadId, turn);
     let pendingWritten = false;
     try {
       before = await this.readCeoConversation(threadId);
-      await this.writeCeoConversation({ sessionId: before.sessionId, messages: capMessages([...before.messages, { role: 'user', text: turn.message, at: turn.startedAt, status: 'sent', ...userExtra }], this.config.hermes.ceoMaxMessages) }, threadId);
+      if (before.meta?.settled) throw conflict('Reopen this conversation to send messages.');
+      await this.writeCeoConversation({ ...before, messages: capMessages([...before.messages, { role: 'user', text: turn.message, at: turn.startedAt, status: 'sent', ...userExtra }], before.meta ? Infinity : this.config.hermes.ceoMaxMessages) }, threadId);
       pendingWritten = true;
       await this.assertCeoTurnReady();
       const body = attachmentPrompt(message, attachments);
-      const prompt = !before.sessionId && context ? `${context}\n\n${body}` : body;
+      const associations = before.meta ? [
+        'Conversation: ' + before.meta.title,
+        'Project ID: ' + (before.meta.projectId || 'unassigned'),
+        'Linked task IDs: ' + (before.meta.taskIds.join(', ') || 'none'),
+      ].join('\n') : '';
+      const prompt = associations ? associations + '\n\n' + body : !before.sessionId && context ? `${context}\n\n${body}` : body;
       const images = attachments.filter(isImageAttachment).map((item) => item.path);
       const result = await this.runCeoChat(prompt, before.sessionId, threadId, (event) => this.recordStreamEvent(turn, event), images);
       const sessionId = result.sessionId || before.sessionId;
@@ -265,18 +318,25 @@ export class HermesRuntime {
       const reply = normalizeCeoReply(result.reply, this.config.hermes.ceoMaxMessageChars, [this.config.bridge.token]);
       const atUser = turn.startedAt;
       const atCeo = new Date().toISOString();
-      const messages = capMessages([...before.messages, { role: 'user', text: turn.message, at: atUser, status: 'sent', ...userExtra }, ...activityMessage(turn), { role: 'ceo', text: reply, at: atCeo, status: 'confirmed' }], this.config.hermes.ceoMaxMessages);
-      const conversation = { sessionId, messages };
+      const messages = capMessages([...before.messages, { role: 'user', text: turn.message, at: atUser, status: 'sent', ...userExtra }, ...activityMessage(turn), { role: 'ceo', text: reply, at: atCeo, status: 'confirmed' }], before.meta ? Infinity : this.config.hermes.ceoMaxMessages);
+      const conversation = { ...before, sessionId, messages };
       await this.writeCeoConversation(conversation, threadId);
       this.logger?.info?.('ceo_turn_completed', { sessionIdPresent: true, messageCount: messages.length, activity: turn.activity.length });
       return { threadId, sessionId, reply, messages };
     } catch (error) {
+      if (turn.stopped && error?.details?.outcomeUnknown) {
+        const sessionId = error.details.sessionId || before.sessionId;
+        const reply = 'Reply stopped. Check any actions already taken before trying again.';
+        const messages = [...before.messages, { role: 'user', text: turn.message, at: turn.startedAt, status: 'sent', ...userExtra }, ...activityMessage(turn), { role: 'ceo', text: reply, at: new Date().toISOString(), status: 'outcome_unknown' }];
+        await this.writeCeoConversation({ ...before, sessionId, messages }, threadId);
+        return { threadId, sessionId, reply, messages };
+      }
       if (error?.details?.outcomeUnknown) await this.persistCeoOutcomeUnknown(before, turn, error).catch((persistError) => this.logger?.warn?.('ceo_outcome_marker_failed', { message: persistError.message }));
       else if (pendingWritten) await this.writeCeoConversation(before, threadId).catch((restoreError) => this.logger?.warn?.('ceo_pending_restore_failed', { message: restoreError.message }));
       throw error;
     } finally {
-      if (this.liveTurn === turn) this.liveTurn = null;
-      this.ceoTurnInFlight = false;
+      this.turns.delete(threadId);
+      this.threadLocks.delete(threadId);
     }
   }
 
@@ -292,8 +352,8 @@ export class HermesRuntime {
       { role: 'user', text: turn.message, at: turn.startedAt, status: 'outcome_unknown', ...(turn.attachments?.length ? { attachments: turn.attachments } : {}) },
       ...activityMessage(turn),
       { role: 'ceo', text: marker, at: new Date().toISOString(), status: 'outcome_unknown' },
-    ], this.config.hermes.ceoMaxMessages);
-    await this.writeCeoConversation({ sessionId, messages }, turn.threadId);
+    ], before.meta ? Infinity : this.config.hermes.ceoMaxMessages);
+    await this.writeCeoConversation({ ...before, sessionId, messages }, turn.threadId);
     this.logger?.warn?.('ceo_turn_outcome_unknown', { sessionIdPresent: Boolean(sessionId), messageCount: messages.length });
   }
 
@@ -323,6 +383,7 @@ export class HermesRuntime {
       const raw = await fs.readFile(this.ceoConversationPath(threadId), 'utf8');
       return normalizeCeoConversation(JSON.parse(raw), this.config.hermes.ceoMaxMessages, this.config.hermes.ceoMaxMessageChars, [this.config.bridge.token]);
     } catch (error) {
+      if (error.code === 'ENOENT' && CHAT_RE.test(threadId)) throw notFound('Conversation no longer exists.');
       if (error.code === 'ENOENT') return { sessionId: null, messages: [] };
       throw lifecycleError('Stored Hermes CEO conversation could not be read.');
     }
@@ -332,6 +393,7 @@ export class HermesRuntime {
     const normalized = normalizeCeoConversation(conversation, this.config.hermes.ceoMaxMessages, this.config.hermes.ceoMaxMessageChars, [this.config.bridge.token]);
     const target = this.ceoConversationPath(threadId);
     await writePrivateJson(path.dirname(target), target, normalized);
+    if (CHAT_RE.test(threadId)) this.chatSummaries.set(threadId, threadSummary(threadId, normalized));
   }
 
   async readCeoState() {
@@ -370,7 +432,10 @@ export class HermesRuntime {
     const conversationName = sessionId ? '' : await this.ensureCeoConversationName(threadId);
     const args = buildCeoChatArgs(this.host.home, sessionId, this.config.hermes, conversationName);
     const command = images.length ? this.host.hermesWithImages(args, images) : this.host.hermes(args);
+    const turn = this.turns.get(threadId);
+    if (turn?.stopped) throw conflict('Reply stopped.');
     const child = this.spawnHermes(command, { timeoutMs: this.config.hermes.ceoTurnTimeoutMs });
+    if (turn) turn.child = child;
     return runCeoChatChild(child, message, { timeoutMs: this.config.hermes.ceoTurnTimeoutMs, outputLimitBytes: this.config.hermes.ceoOutputLimitBytes, onEvent });
   }
 
@@ -380,8 +445,12 @@ export class HermesRuntime {
 
 
   async prepareCeoHome() {
-    await Promise.all([this.seedCeoHome(), this.ensureCeoSettings()]);
-    if (this.users) await seedCeoUserProfile(this, this.users, this.logger);
+    if (!this.preparingHome) {
+      this.preparingHome = Promise.all([this.seedCeoHome(), this.ensureCeoSettings()])
+        .then(() => this.users && seedCeoUserProfile(this, this.users, this.logger))
+        .finally(() => { this.preparingHome = null; });
+    }
+    await this.preparingHome;
   }
 
   async seedUserProfile() {
@@ -1040,11 +1109,11 @@ function normalizeCeoConversation(value = {}, maxMessages = 100, maxChars = 4000
     if (attachments.length) normalized.attachments = attachments;
     return normalized;
   }) : [];
-  return { sessionId, messages: capMessages(messages, maxMessages) };
+  return { ...(value.meta ? { meta: value.meta } : {}), sessionId, messages: value.meta ? messages : capMessages(messages, maxMessages) };
 }
 function normalizeThreadId(value) {
   const id = value == null || value === '' ? GENERAL_THREAD : String(value);
-  if (id !== GENERAL_THREAD && !TASK_THREAD_RE.test(id)) throw badRequest('threadId must be general or a task id');
+  if (id !== GENERAL_THREAD && !TASK_THREAD_RE.test(id) && !CHAT_RE.test(id)) throw badRequest('Invalid threadId');
   return id;
 }
 export function markInterruptedTurn(messages) {
@@ -1068,7 +1137,7 @@ function attachmentsLabel(attachments = []) {
 function threadSummary(id, conversation) {
   const spoken = conversation.messages.filter((message) => message.role !== 'activity');
   const last = spoken.at(-1);
-  return { threadId: id, messageCount: spoken.length, updatedAt: last?.at || null, lastText: last ? (last.text || attachmentsLabel(last.attachments)).slice(0, 120) : '' };
+  return { ...conversation.meta, threadId: id, lastRole: last?.role, messageCount: spoken.length, updatedAt: last?.at || conversation.meta?.createdAt || null, lastText: last ? (last.text || attachmentsLabel(last.attachments)).slice(0, 120) : '' };
 }
 function buildCeoChatArgs(home, sessionId, hermesConfig, conversationName = '') {
   const args = ['chat', '--query-file', '-', '--format', 'stream-json'];
@@ -1130,10 +1199,11 @@ function parseCeoStreamJson(stdout) {
   for (const line of lines) {
     let event;
     try { event = JSON.parse(line); } catch { continue; }
-    sessionId ||= extractSessionId(event);
     if (isToolOrUserEvent(event)) continue;
+    sessionId ||= extractSessionId(event);
     const type = String(event.type || event.event || '');
     if (/^result$/i.test(type)) {
+      sessionId = extractSessionId(event) || sessionId;
       finalReply = typeof event.text === 'string' ? event.text : '';
       break;
     }

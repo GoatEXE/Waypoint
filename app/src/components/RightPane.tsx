@@ -2,15 +2,17 @@ import { useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent
 import { useNavigate } from 'react-router-dom';
 import * as D from '../data';
 import { projById, st } from '../model';
-import { api, recent, type CeoAttachment, type CeoThread } from '../api';
-import { AttachmentTray, MessageAttachments, useAttachmentDraft } from './Attachments';
+import { api, recent, type ChatEdit, type CeoAttachment, type CeoThread } from '../api';
+import { NewTaskDialog } from '../views/TasksView';
+import { useQueueData } from './TaskFields';
+import { discardFiles, AttachmentTray, MessageAttachments, useAttachmentDraft } from './Attachments';
 import { needsYou, taskLabel } from '../taskQueueModel';
 import { ActivityBlock, ActivityList } from './Activity';
 import { TaskRefText } from './TaskRefText';
 import { Markdown } from './Markdown';
 import { useStore, useViewport, type PaneTab } from '../store';
 import { ceoNameOf } from '../orgModel';
-import { deleteThreadCopy, isTaskThread, talkedTaskThreads, threadMeta, visibleTaskThreads } from '../ceoThreads';
+import { deleteThreadCopy, isTaskThread, threadAge, threadMeta, visibleTaskThreads } from '../ceoThreads';
 import { errorText } from '../runtimeHealth';
 import { ConfirmPanel } from './ConfirmPanel';
 import { Dot } from './ui';
@@ -60,7 +62,7 @@ function useElapsed(since: string | null) {
 
 function threadName(thread: CeoThread | undefined, id: string) {
   if (id === 'general') return 'General';
-  if (!thread) return 'Task thread';
+  if (!thread) return isTaskThread(id) ? 'Task thread' : 'Conversation';
   return `${thread.ref ? `${thread.ref} · ` : ''}${thread.title}`;
 }
 
@@ -71,7 +73,7 @@ function useCeoThreads(refreshKey: unknown) {
     let active = true;
     const load = () => api.ceoThreads().then(result => { if (active) setData(result); }).catch(() => undefined);
     void load();
-    const timer = window.setInterval(() => void load(), 15000);
+    const timer = window.setInterval(() => void load(), 3000);
     return () => { active = false; window.clearInterval(timer); };
   }, [refreshKey, version]);
   return { ...data, reload: () => setVersion(v => v + 1) };
@@ -85,7 +87,7 @@ function TaskThreadList({ threads, busy, onPick }: { threads: CeoThread[]; busy:
       {!shown.length && !hidden && <div className="empty">No tasks yet. Each new task gets its own thread with the CEO.</div>}
       {shown.map(t => (
         <button key={t.threadId} type="button" className="thread-row" onClick={() => onPick(t.threadId)}>
-          <span className="thread-row-title">{busy === t.threadId && <span className="thread-row-busy" title="Working" />}<span className="ellipsis">{threadName(t, t.threadId)}</span></span>
+          <span className="thread-row-title">{(t.working || busy === t.threadId) && <span className="thread-row-busy" title="Working" />}<span className="ellipsis">{threadName(t, t.threadId)}</span></span>
           <span className="thread-row-meta ellipsis">{threadMeta(t)}</span>
         </button>
       ))}
@@ -140,7 +142,7 @@ function TasksTab() {
         <button type="button" role="tab" aria-selected={view === 'thread'} className={'pane-seg-btn' + (view === 'thread' ? ' on' : '')} onClick={() => setPane({ taskView: 'thread' })}>Conversation</button>
         <button type="button" role="tab" aria-selected={view === 'ceo'} className={'pane-seg-btn' + (view === 'ceo' ? ' on' : '')} onClick={() => setPane({ taskView: 'ceo' })}>Ask {ceoName}</button>
       </div>
-      {view === 'thread' ? <PaneTaskConversation key={current} id={current} /> : <CeoChat />}
+      {view === 'thread' ? <PaneTaskConversation key={current} id={current} /> : <CeoChat key={current} />}
     </>
   );
 }
@@ -165,7 +167,7 @@ function ThreadMenu({ label, children }: { label: string; children: (close: () =
 }
 
 function useDeleteThread(onDeleted: (id: string) => void) {
-  const { state, setCeoThread, flash } = useStore();
+  const { state, setCeoThread, forgetCeoTurn, flash } = useStore();
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -177,6 +179,11 @@ function useDeleteThread(onDeleted: (id: string) => void) {
     setError('');
     try {
       await api.deleteCeoThread(target);
+      forgetCeoTurn(target);
+      discardFiles(target);
+      drafts.delete(target);
+      localStorage.removeItem('ceo-seen-' + target);
+      window.dispatchEvent(new Event('chat-links'));
       if (state.ceoThread === target) setCeoThread('general');
       setTarget(null);
       flash('Thread deleted');
@@ -190,89 +197,154 @@ function useDeleteThread(onDeleted: (id: string) => void) {
   return { target, busy, error, ask, cancel, confirm };
 }
 
-function CeoThreadList() {
-  const { state, setCeoThread, setPane } = useStore();
-  const { threads, busyThreadId, reload } = useCeoThreads(state.ceo.sending);
-  const del = useDeleteThread(() => reload());
-  const ceoName = ceoNameOf(state.org.organization);
-  const general = threads.find(t => t.threadId === 'general');
-  const talked = talkedTaskThreads(threads);
-  const current = state.ceoThread;
-  const open = (id: string) => { setCeoThread(id); setPane({ ceoList: false }); };
-  const row = (t: CeoThread | undefined, id: string, pinned = false) => (
-    <div key={id} className={'thread-item' + (current === id ? ' on' : '')}>
-      <button type="button" className="thread-row" aria-current={current === id ? 'true' : undefined} onClick={() => open(id)}>
-        <span className="thread-row-title">
-          {busyThreadId === id && <span className="thread-row-busy" title="Working" />}
-          <span className="ellipsis">{threadName(t, id)}</span>
-          {pinned && <span className="thread-pin" title="Pinned">Pinned</span>}
-        </span>
-        <span className="thread-row-meta ellipsis">{t ? (t.lastText || threadMeta(t)) : 'Loading…'}</span>
-      </button>
-      {!pinned && (
-        <ThreadMenu label="Thread actions">
-          {close => (
-            <button type="button" role="menuitem" className="user-menu-item danger" disabled={busyThreadId === id} title={busyThreadId === id ? `${ceoName} is working in this thread` : undefined} onClick={() => { close(); del.ask(id); }}>Delete thread</button>
-          )}
-        </ThreadMenu>
-      )}
-      {del.target === id && <div className="thread-confirm"><ConfirmPanel copy={deleteThreadCopy(threadName(t, id), ceoName)} busy={del.busy} error={del.error} onCancel={del.cancel} onConfirm={() => void del.confirm()} /></div>}
-    </div>
-  );
-  return (
-    <div className="pane-body thread-list">
-      {row(general, 'general', true)}
-      {talked.length > 0 && <div className="thread-group">Task threads</div>}
-      {talked.map(t => row(t, t.threadId))}
-      {!talked.length && <div className="thread-hint">Task threads show up here once you talk to {ceoName} about a task. Open a task and choose Ask {ceoName} to start one.</div>}
-    </div>
-  );
+const drafts = new Map<string, string>();
+
+function ChatForm({ chat, onClose, onSave }: { chat?: CeoThread; onClose: () => void; onSave: (edit: ChatEdit) => Promise<void> }) {
+  const { state } = useStore();
+  const [title, setTitle] = useState(chat?.title ?? '');
+  const [project, setProject] = useState(chat?.projectId ?? '');
+  const [saving, setSaving] = useState(false);
+  return <form className="chat-options" onSubmit={e => {
+    e.preventDefault();
+    if (!title.trim() || saving) return;
+    setSaving(true);
+    void onSave({ title: title.trim(), projectId: project || null }).finally(() => setSaving(false));
+  }}>
+    <input className="input" autoFocus aria-label="Conversation title" placeholder="Conversation title" maxLength={120} value={title} onChange={e => setTitle(e.target.value)} />
+    <select className="input" aria-label="Conversation project" value={project} onChange={e => setProject(e.target.value)}>
+      <option value="">General</option>
+      {state.projects.filter(p => !('archived' in p && p.archived)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+    {!chat && <span className="act-hint">Starts a separate chat. Saved CEO memory still applies.</span>}
+    <div className="chat-line"><button className="btn btn-primary" disabled={saving || !title.trim()}>{chat ? 'Save' : 'Start conversation'}</button>
+      <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button></div>
+  </form>;
 }
 
-function CeoThreadHead() {
-  const { state, setPane } = useStore();
+function CeoThreadList() {
+  const { state, setCeoThread, setPane, flash } = useStore();
+  const { threads } = useCeoThreads(state.ceo.sending);
+  const [creating, setCreating] = useState(false);
+  const open = (id: string) => { setCeoThread(id); setPane({ ceoList: false }); };
+  const rows = threads.filter(t => !isTaskThread(t.threadId) || t.messageCount || t.working)
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  const settled = rows.filter(t => t.settled);
+  const row = (t: CeoThread) => {
+    const id = t.threadId;
+    const unread = t.lastRole === 'ceo' && t.updatedAt !== localStorage.getItem('ceo-seen-' + id);
+    const project = state.projects.find(p => p.id === t.projectId);
+    return <div key={id} className={'thread-item chat-item' + (state.ceoThread === id ? ' on' : '')}>
+      <button type="button" className="thread-row" aria-current={state.ceoThread === id} onClick={() => open(id)}>
+        <span className="thread-row-title">
+          <span className="ellipsis">{threadName(t, id)}</span>
+          {t.working ? <span className="chat-status"><span className="thread-row-busy" />Working</span> : unread && <span className="chat-status">● Unread</span>}
+        </span>
+        <span className="thread-row-meta chat-line"><span className="ellipsis">{project?.name || 'General'}</span>
+          {!!t.taskIds?.length && <span>· {t.taskIds.length} task{t.taskIds.length > 1 ? 's' : ''}</span>}
+          <span style={{ marginLeft: 'auto' }}>{threadAge(t.updatedAt)}</span></span>
+      </button>
+    </div>;
+  };
+  return <div className="pane-body thread-list">
+    {creating ? <ChatForm onClose={() => setCreating(false)} onSave={async edit => {
+      try { open((await api.saveChat(null, edit)).threadId); } catch (err) { flash(errorText(err)); }
+    }} /> : <button className="btn btn-ghost" style={{ margin: '4px 0 10px' }} onClick={() => setCreating(true)}>+ New conversation</button>}
+    {rows.filter(t => !t.settled).map(row)}
+    {!!settled.length && <details className="chat-settled"><summary>Settled ({settled.length})</summary>{settled.map(row)}</details>}
+  </div>;
+}
+
+function LinkTasks({ chat, save }: { chat: CeoThread; save: (edit: ChatEdit) => Promise<void> }) {
+  const { tasks, seats, reload } = useQueueData();
+  const [creating, setCreating] = useState(false);
   const nav = useNavigate();
-  const { threads, busyThreadId } = useCeoThreads(state.ceo.sending);
+  return <div className="chat-options">
+    {chat.taskIds?.map(id => {
+      const task = tasks.find(t => t.id === id);
+      return <div key={id} className="chat-line">
+        <button className="ref-link ellipsis" onClick={() => nav('/tasks/' + encodeURIComponent(task?.ref || id))}>{task ? taskLabel(task) + ' · ' + task.title : id}</button>
+        <button className="thread-back" disabled={chat.working} onClick={() => void save({ removeTask: id })}>Unlink</button>
+      </div>;
+    })}
+    <div className="chat-line">
+      <select aria-label="Link existing task" disabled={chat.working} className="input" value="" onChange={e => void save({ addTask: e.target.value })}>
+        <option value="" disabled>Link existing task…</option>
+        {tasks.filter(t => !chat.taskIds?.includes(t.id) && t.status !== 'archived').map(t => <option key={t.id} value={t.id}>{taskLabel(t)} · {t.title}</option>)}
+      </select>
+      <button className="btn btn-ghost" disabled={chat.working} onClick={() => setCreating(true)}>+ New task</button>
+    </div>
+    {creating && <NewTaskDialog tasks={tasks} seats={seats} initialProject={chat.projectId || ''} onClose={() => setCreating(false)}
+      onCreated={task => { setCreating(false); void reload(); void save({ addTask: task.id }); }} />}
+  </div>;
+}
+
+function Conversation() {
+  const { state, setPane, flash } = useStore();
+  const nav = useNavigate();
+  const { threads, reload } = useCeoThreads(state.ceo.sending);
   const current = state.ceoThread;
+  const chat = threads.find(t => t.threadId === current);
+  const named = current.startsWith('chat_');
+  const working = state.ceo.sending || !!state.ceo.live || !!chat?.working;
+  const [panel, setPanel] = useState<'edit' | 'tasks' | null>(null);
   const toList = () => setPane({ ceoList: true });
-  const del = useDeleteThread(() => toList());
-  const ceoName = ceoNameOf(state.org.organization);
-  const thread = threads.find(t => t.threadId === current);
-  const task = isTaskThread(current);
-  return (
-    <>
-      <div className="thread-head">
-        <button type="button" className="thread-back" title="All threads" aria-label="All threads" onClick={toList}>Threads</button>
-        <span className="thread-divider" aria-hidden="true">/</span>
-        <span className="thread-head-title ellipsis" title={threadName(thread, current)}>{threadName(thread, current)}</span>
-        {task && (
-          <ThreadMenu label="Thread actions">
-            {close => (
-              <>
-                <button type="button" role="menuitem" className="user-menu-item" onClick={() => { close(); nav('/tasks/' + encodeURIComponent(thread?.ref || current)); }}>Open task</button>
-                <button type="button" role="menuitem" className="user-menu-item danger" disabled={busyThreadId === current} title={busyThreadId === current ? `${ceoName} is working in this thread` : undefined} onClick={() => { close(); del.ask(current); }}>Delete thread</button>
-              </>
-            )}
-          </ThreadMenu>
-        )}
-      </div>
-      {del.target === current && <div className="thread-confirm head"><ConfirmPanel copy={deleteThreadCopy(threadName(thread, current), ceoName)} busy={del.busy} error={del.error} onCancel={del.cancel} onConfirm={() => void del.confirm()} /></div>}
-    </>
-  );
+  const del = useDeleteThread(toList);
+  const save = async (edit: ChatEdit) => {
+    try {
+      await api.saveChat(current, edit);
+      window.dispatchEvent(new Event('chat-links'));
+      if (edit.title || edit.settled !== undefined) setPanel(null);
+      reload();
+    } catch (err) { flash(errorText(err)); }
+  };
+  const name = threadName(chat, current);
+  return <>
+    <div className="thread-head">
+      <button className="thread-back" onClick={toList}>‹ Threads</button>
+      <span className="thread-head-title ellipsis" title={name}>{name}</span>
+      {named && chat && <button className="thread-back" aria-expanded={panel === 'tasks'} onClick={() => setPanel(panel === 'tasks' ? null : 'tasks')}>Tasks ({chat.taskIds?.length || 0})</button>}
+      {current !== 'general' && <ThreadMenu label="Thread actions">
+        {close => <>
+          {isTaskThread(current) && <button role="menuitem" className="user-menu-item" onClick={() => { close(); nav('/tasks/' + encodeURIComponent(chat?.ref || current)); }}>Open task</button>}
+          {named && chat && <>
+            <button role="menuitem" className="user-menu-item" disabled={working} onClick={() => { close(); setPanel('edit'); }}>Edit title and project</button>
+            <button role="menuitem" className="user-menu-item" disabled={working} onClick={() => { close(); void save({ settled: !chat.settled }); }}>{chat.settled ? 'Reopen' : 'Settle conversation'}</button>
+          </>}
+          <button role="menuitem" className="user-menu-item danger" disabled={working} onClick={() => { close(); del.ask(current); }}>Delete thread</button>
+        </>}
+      </ThreadMenu>}
+    </div>
+    {panel === 'edit' && chat && <ChatForm chat={chat} onSave={save} onClose={() => setPanel(null)} />}
+    {panel === 'tasks' && chat && <LinkTasks chat={chat} save={save} />}
+    {del.target === current && <div className="thread-confirm head"><ConfirmPanel copy={deleteThreadCopy(name, ceoNameOf(state.org.organization))} busy={del.busy} error={del.error} onCancel={del.cancel} onConfirm={() => void del.confirm()} /></div>}
+    <CeoChat settled={chat?.settled} />
+    {chat?.settled && <button className="btn btn-ghost" style={{ margin: 14 }} onClick={() => void save({ settled: false })}>Reopen conversation</button>}
+  </>;
 }
 
 function CeoTab() {
   const { state } = useStore();
-  if (state.pane.ceoList) return <CeoThreadList />;
-  return <><CeoThreadHead /><CeoChat /></>;
+  return state.pane.ceoList ? <CeoThreadList /> : <Conversation key={state.ceoThread} />;
 }
 
-function CeoChat() {
-  const { state, loadCeoConversation, sendCeoMessage } = useStore();
+function CeoChat({ settled = false }: { settled?: boolean }) {
+  const { state, loadCeoConversation, sendCeoMessage, flash } = useStore();
   const nav = useNavigate();
   const health = useRuntimeHealth();
-  const [draft, setDraft] = useState('');
-  const files = useAttachmentDraft();
+  const id = state.ceoThread;
+  const [visibleCount, setVisibleCount] = useState(100);
+  const [draft, changeDraft] = useState(() => drafts.get(id) || '');
+  const setDraft = (text: string) => { changeDraft(text); if (text) drafts.set(id, text); else drafts.delete(id); };
+  const files = useAttachmentDraft(id);
+  useEffect(() => {
+    const last = state.ceo.messages.at(-1);
+    const seen = () => {
+      if (last?.role === 'ceo' && !document.hidden && state.pane.open) localStorage.setItem('ceo-seen-' + id, last.at);
+    };
+    seen();
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
+  }, [id, state.ceo.messages, state.pane.open]);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -301,8 +373,7 @@ function CeoChat() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [ceo.messages.length, ceo.loading, ceo.sending, ceo.pendingMessage, ceo.failedMessage, ceo.sendError, ceo.live?.items.length]);
 
-  const otherBusy = !working && ceo.busyThreadId && ceo.busyThreadId !== state.ceoThread;
-  const blocked = working || Boolean(otherBusy);
+  const blocked = working || settled || ceo.loading;
   const canSend = (Boolean(draft.trim()) || files.ready.length > 0) && !blocked && !files.uploading && !files.failed;
   const send = () => {
     const text = draft.trim();
@@ -350,7 +421,8 @@ function CeoChat() {
             Start a conversation with {ceoName}
           </div>
         )}
-        {ceo.messages.map((m, i) => {
+        {ceo.messages.length > visibleCount && <button className="thread-more" onClick={() => setVisibleCount(n => n + 100)}>Show older messages</button>}
+        {ceo.messages.slice(-visibleCount).map((m, i) => {
           if (m.role === 'activity') return <ActivityBlock key={`${m.at}-${i}`} items={m.items || []} />;
           if (m.role === 'user') return <UserBubble key={`${m.at}-${i}`} text={m.text || ''} attachments={m.attachments} meta={messageTime(m.at)} />;
           return <CeoBubble key={`${m.at}-${i}`} text={m.text || ''} at={m.at} />;
@@ -376,8 +448,8 @@ function CeoChat() {
           </div>
         )}
       </div>
-      <div style={{ padding: '12px 14px 14px', borderTop: '1px solid var(--line)' }}>
-        {otherBusy && <div className="act-hint" style={{ marginBottom: 8 }}>{ceoName} is busy in another thread.</div>}
+      {!settled && <div style={{ padding: '12px 14px 14px', borderTop: '1px solid var(--line)' }}>
+        {working && <button className="thread-back" onClick={() => void api.stopChat(id).catch(err => flash(errorText(err)))}>Stop reply</button>}
         <div className={'composer' + (dragging ? ' dragging' : '')} onDragOver={onDragOver} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }} onDrop={onDrop}>
           <AttachmentTray draft={files} />
           <textarea
@@ -397,7 +469,7 @@ function CeoChat() {
             <button className="btn btn-primary" style={{ marginLeft: 'auto', padding: '5px 11px', borderRadius: 6, fontSize: 12}} disabled={!canSend} title={sendTitle} onClick={send}>{working ? 'Working…' : 'Send'}</button>
           </div>
         </div>
-      </div>
+      </div>}
     </>
   );
 }
@@ -485,7 +557,7 @@ export function RightPane({ closing = false }: { closing?: boolean }) {
   }, [closing, tab, ceoList]);
   const pick = (k: PaneTab) => {
     if (k === tab) return;
-    if (k === 'ceo') { setCeoThread('general'); setPane({ tab: k, ceoList: false }); }
+    if (k === 'ceo') { if (isTaskThread(state.ceoThread)) setCeoThread('general'); setPane({ tab: k }); }
     else if (k === 'tasks' && tab === 'ceo' && isTaskThread(state.ceoThread)) setPane({ tab: k, taskView: 'ceo' });
     else setPane({ tab: k });
   };

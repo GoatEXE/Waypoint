@@ -652,6 +652,15 @@ button.board-member:hover { border-color: var(--border-4); }
 .thread-item:hover .thread-menu, .thread-item:focus-within .thread-menu, .thread-item.on .thread-menu { opacity: 1; }
 .thread-item:hover .thread-row, .thread-item.on .thread-row { padding-right: 36px; }
 .thread-pin { flex: none; margin-left: auto; font: 400 10.5px var(--sans); color: var(--faint); }
+.chat-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); max-height: 45%; overflow: auto; }
+.chat-line, .chat-status { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chat-line .input { min-width: 0; flex: 1; }
+.chat-line .ref-link { flex: 1; text-align: left; }
+.chat-status { margin-left: auto; flex: none; font-size: 11px; color: var(--acc); }
+.chat-item .thread-row-title, .chat-item .thread-row-meta { width: 100%; }
+.thread-item.chat-item .thread-row { padding: 12px; }
+.chat-settled { margin-top: 10px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+.chat-settled summary { cursor: pointer; padding: 14px 12px; }
 .thread-group { padding: 12px 8px 4px; font-size: 11px; color: var(--faint); }
 .thread-hint { padding: 6px 8px; font-size: 12px; line-height: 1.5; color: var(--faint); }
 .thread-confirm { flex-basis: 100%; padding: 6px 2px 8px; }

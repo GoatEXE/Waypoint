@@ -175,3 +175,24 @@ test('CEO attachments upload as JSON and download with safe headers', async () =
     assert.equal(raw.status, 415);
   } finally { await stop(app.server, app.bridgeServer); }
 });
+
+test('named CEO conversations validate projects, link tasks and cannot be resurrected after deletion', async () => {
+  const app = await start();
+  try {
+    const url = app.base + '/hermes/ceo/threads';
+    const request = (method, path, body) => fetch(url + path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    app.board.list = async () => ({ tasks: [] });
+    app.board.show = async () => ({ id: 't_aaaaaaaa' });
+    assert.equal((await request('POST', '', { title: ' ' })).status, 400);
+    assert.ok((await request('POST', '', { title: 'Launch', projectId: 'missing' })).status >= 400);
+    const chat = await (await request('POST', '', { title: 'Launch' })).json();
+    assert.match(chat.threadId, /^chat_/);
+    const path = '/' + chat.threadId;
+    const linked = await (await request('PATCH', path, { addTask: 'SUN-1', title: 'Private beta' })).json();
+    assert.deepEqual(linked.taskIds, ['t_aaaaaaaa']);
+    const { threads } = await (await fetch(url)).json();
+    assert.equal(threads.find(t => t.threadId === chat.threadId).title, 'Private beta');
+    assert.equal((await request('DELETE', path, {})).status, 200);
+    assert.equal((await request('PATCH', path, { settled: false })).status, 404);
+  } finally { await stop(app.server, app.bridgeServer); }
+});

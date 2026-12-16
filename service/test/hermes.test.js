@@ -623,6 +623,41 @@ test('CEO skill seed describes native seats, the board, and the bridge tools', a
   assert.match(script, /name = ceo \(Waypoint\)/);
 });
 
+test('named chats run independently, stop individually and resume the final session after settling', async () => {
+  const first = new FakeChild();
+  const second = new FakeChild();
+  const resumed = new FakeChild();
+  const { hermes, spawns } = await conversationHermes([first, second, resumed]);
+  const a = await hermes.updateCeoThread(null, { title: 'Launch', addTask: 't_aaaaaaaa' });
+  const b = await hermes.updateCeoThread(null, { title: 'Support' });
+  const one = hermes.sendCeoMessage({ threadId: a.threadId, message: 'Check launch' });
+  await waitFor(() => spawns.length === 1);
+  const two = hermes.sendCeoMessage({ threadId: b.threadId, message: 'Review tickets' });
+  await waitFor(() => spawns.length === 2);
+  assert.match(first.stdinText, /t_aaaaaaaa/);
+  assert.doesNotMatch(second.stdinText, /Launch|t_aaaaaaaa/);
+  assert.equal((await hermes.listCeoThreads()).threads.filter(t => t.working).length, 2);
+  await assert.rejects(hermes.updateCeoThread(a.threadId, { settled: true }), /already active/);
+  await assert.rejects(hermes.deleteCeoThread(a.threadId), /already active/);
+  hermes.stopCeoThread(b.threadId);
+  assert.match((await two).reply, /stopped/);
+  assert.ok((await hermes.ceoConversation(a.threadId)).live);
+  first.stdout.emit('data', '{"type":"system","session_id":"parent"}\n{"type":"result","session_id":"child","text":"Ready"}\n');
+  first.emit('close', 0);
+  assert.equal((await one).sessionId, 'child');
+  const settled = await hermes.updateCeoThread(a.threadId, { title: 'Beta', settled: true, addTask: 't_bbbbbbbb' });
+  assert.deepEqual(settled.taskIds, ['t_aaaaaaaa', 't_bbbbbbbb']);
+  await assert.rejects(hermes.sendCeoMessage({ threadId: a.threadId, message: 'No' }), /Reopen/);
+  await hermes.updateCeoThread(a.threadId, { settled: false });
+  const three = hermes.sendCeoMessage({ threadId: a.threadId, message: 'Continue' });
+  await waitFor(() => spawns.length === 3);
+  assert.equal(spawns[2][spawns[2].indexOf('--resume') + 1], 'child');
+  resumed.stdout.emit('data', '{"type":"result","session_id":"child","text":"Done"}\n');
+  resumed.emit('close', 0);
+  assert.deepEqual((await three).messages.map(m => m.text), ['Check launch', 'Ready', 'Continue', 'Done']);
+  assert.equal((await hermes.ceoConversation(b.threadId)).messages.length, 2);
+});
+
 test('CEO task threads use their own session, task context, and live tool activity', async () => {
   const general = new FakeChild();
   const taskChild = new FakeChild();

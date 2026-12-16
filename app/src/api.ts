@@ -62,8 +62,9 @@ export interface CeoAttachment { id: string; name: string; type: string; size: n
 export interface CeoMessage { role: 'user' | 'ceo' | 'activity'; text?: string; at: string; status?: 'sent' | 'confirmed' | 'outcome_unknown'; items?: ActivityItem[]; attachments?: CeoAttachment[] }
 export interface CeoLiveTurn { startedAt: string; message: string; attachments?: CeoAttachment[]; items: ActivityItem[] }
 export interface CeoConversation { threadId?: string; sessionId: string | null; messages: CeoMessage[]; live?: CeoLiveTurn | null; busyThreadId?: string | null }
-export interface CeoSendResponse extends CeoConversation { sessionId: string; reply: string }
-export interface CeoThread { threadId: string; title: string; ref: string | null; status: BoardStatus | null; messageCount: number; updatedAt: string | null; lastText: string }
+export interface CeoSendResponse extends CeoConversation { reply: string }
+export interface ChatEdit { title?: string; projectId?: string | null; settled?: boolean; addTask?: string; removeTask?: string }
+export interface CeoThread { working?: boolean; lastRole?: string; projectId?: string | null; settled?: boolean; taskIds?: string[]; threadId: string; title: string; ref: string | null; status: BoardStatus | null; messageCount: number; updatedAt: string | null; lastText: string }
 
 const inflightGets = new Map<string, Promise<unknown>>();
 const RECENT_KEY = 'waypoint-recent';
@@ -196,6 +197,8 @@ export const api = {
   setHermesSkillEnabled: (name: string, enabled: boolean) => json<HermesSkillUpdateResponse>(`/hermes/skills/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
   ceoConversation: (threadId = 'general') => json<CeoConversation>(`/hermes/ceo/conversation?threadId=${encodeURIComponent(threadId)}`),
   ceoThreads: () => json<{ threads: CeoThread[]; busyThreadId: string | null }>('/hermes/ceo/threads'),
+  saveChat: (id: string | null, edit: ChatEdit) => json<CeoThread>('/hermes/ceo/threads' + (id ? '/' + encodeURIComponent(id) : ''), { method: id ? 'PATCH' : 'POST', body: JSON.stringify(edit) }),
+  stopChat: (id: string) => json<{ stopping: boolean }>('/hermes/ceo/threads/' + encodeURIComponent(id) + '/stop', { method: 'POST', body: '{}' }),
   deleteCeoThread: (threadId: string) => json<{ deleted: true; threadId: string }>(`/hermes/ceo/threads/${encodeURIComponent(threadId)}`, { method: 'DELETE', body: '{}' }),
   sendCeoMessage: (message: string, threadId = 'general', attachments: string[] = []) => json<CeoSendResponse>('/hermes/ceo/messages', { method: 'POST', body: JSON.stringify(attachments.length ? { message, threadId, attachments } : { message, threadId }) }),
   uploadCeoAttachment: (name: string, data: string) => json<CeoAttachment>('/hermes/ceo/attachments', { method: 'POST', body: JSON.stringify({ name, data }) }),

@@ -87,13 +87,13 @@ export function ceoLoadFailed(state: CeoState, error: string): CeoState {
 }
 
 export function ceoSendStarted(state: CeoState, message: string, attachments: CeoAttachment[] = []): CeoState {
-  return { ...state, sending: true, sendError: null, pendingMessage: message, pendingAttachments: attachments, failedMessage: null, failedAttachments: [] };
+  return { ...state, loading: false, sending: true, sendError: null, pendingMessage: message, pendingAttachments: attachments, failedMessage: null, failedAttachments: [] };
 }
 
 export function ceoSendSucceeded(state: CeoState, response: CeoSendResponse): CeoState {
-  return { ...state, sending: false, sendError: null, pendingMessage: null, pendingAttachments: [], failedMessage: null, failedAttachments: [], live: null, busyThreadId: null, sessionId: response.sessionId, messages: response.messages };
+  return { ...state, loading: false, sending: false, sendError: null, pendingMessage: null, pendingAttachments: [], failedMessage: null, failedAttachments: [], live: null, busyThreadId: null, sessionId: response.sessionId, messages: response.messages };
 }
 
 export function ceoSendFailed(state: CeoState, error: string): CeoState {
-  return { ...state, sending: false, sendError: error, failedMessage: state.pendingMessage, failedAttachments: state.pendingAttachments, pendingMessage: null, pendingAttachments: [], live: null };
+  return { ...state, loading: false, sending: false, sendError: error, failedMessage: state.pendingMessage, failedAttachments: state.pendingAttachments, pendingMessage: null, pendingAttachments: [], live: null };
 }
