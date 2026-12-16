@@ -169,6 +169,8 @@ export const attachmentUrl = (id: string) => `/api/hermes/ceo/attachments/${enco
 
 export interface Artifact { id: string; name: string; type: string; taskId: string; title: string; source: string; seat: string | null; projectId: string | null; date: string | null }
 
+const skillQuery = (seat: string) => seat === 'ceo' ? '' : '?seat=' + encodeURIComponent(seat);
+
 export const api = {
   artifacts: () => json<{ items: Artifact[] }>('/artifacts'),
   config: () => json<AppConfig>('/config'),
@@ -194,9 +196,9 @@ export const api = {
   getLogin: (provider: string, id: string) => json<HermesLogin>(`/hermes/providers/${encodeURIComponent(provider)}/login/${encodeURIComponent(id)}`),
   submitLoginCode: (provider: string, id: string, code: string) => json<HermesLogin>(`/hermes/providers/${encodeURIComponent(provider)}/login/${encodeURIComponent(id)}/code`, { method: 'POST', body: JSON.stringify({ code }) }),
   cancelLogin: (provider: string, id: string) => json<HermesLogin>(`/hermes/providers/${encodeURIComponent(provider)}/login/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({}) }),
-  hermesSkills: () => json<HermesSkillInventory>('/hermes/skills'),
-  hermesSkill: (name: string) => json<{ skill: (HermesSkill & { instructions?: string | null }) | null; message?: string }>(`/hermes/skills/${encodeURIComponent(name)}`),
-  setHermesSkillEnabled: (name: string, enabled: boolean) => json<HermesSkillUpdateResponse>(`/hermes/skills/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
+  hermesSkills: (seat = 'ceo') => json<HermesSkillInventory>('/hermes/skills' + skillQuery(seat)),
+  hermesSkill: (name: string, seat = 'ceo') => json<{ skill: (HermesSkill & { instructions?: string | null }) | null; message?: string }>(`/hermes/skills/${encodeURIComponent(name)}${skillQuery(seat)}`),
+  setHermesSkillEnabled: (name: string, enabled: boolean, seat = 'ceo') => json<HermesSkillUpdateResponse>(`/hermes/skills/${encodeURIComponent(name)}${skillQuery(seat)}`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
   ceoConversation: (threadId = 'general') => json<CeoConversation>(`/hermes/ceo/conversation?threadId=${encodeURIComponent(threadId)}`),
   ceoThreads: () => json<{ threads: CeoThread[]; busyThreadId: string | null }>('/hermes/ceo/threads'),
   deleteCeoThread: (threadId: string) => json<{ deleted: true; threadId: string }>(`/hermes/ceo/threads/${encodeURIComponent(threadId)}`, { method: 'DELETE', body: '{}' }),

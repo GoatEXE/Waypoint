@@ -1,13 +1,13 @@
 import { useLocation } from 'react-router-dom';
 
 export type View =
-  | 'dashboard' | 'board' | 'mission' | 'project' | 'task' | 'pod' | 'seat'
+  | 'seats' | 'pods' | 'dashboard' | 'board' | 'mission' | 'project' | 'task' | 'pod' | 'seat'
   | 'tasks' | 'org' | 'github' | 'inbox' | 'routines' | 'artifacts' | 'skills' | 'connectors' | 'settings' | 'help' | 'profile' | 'notfound';
 
-export interface Route { v: View; id?: string }
+export interface Route { v: View; id?: string; agent?: string }
 
 export function parseRoute(path: string): Route {
-  const [a, b, c] = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const [a, b, c, d] = path.split('/').filter(Boolean).map(decodeURIComponent);
   if (!a) return { v: 'dashboard' };
   if (a === 'missions' && !b) return { v: 'mission' };
   if (a === 'missions' && b && !c) return { v: 'mission', id: b };
@@ -15,6 +15,9 @@ export function parseRoute(path: string): Route {
   if (a === 'tasks' && !b) return { v: 'tasks' };
   if (a === 'connectors' && b === 'github' && (c === 'callback' || c === 'installed')) return { v: 'github', id: c };
   if (a === 'tasks' && b && !c) return { v: 'task', id: b };
+  if (a === 'seats' && b && c === 'skills') return { v: 'skills', agent: b, id: d };
+  if (a === 'seats' && !b) return { v: 'seats' };
+  if (a === 'pods' && !b) return { v: 'pods' };
   if (a === 'pods' && b && !c) return { v: 'pod', id: b };
   if (a === 'seats' && b && !c) return { v: 'seat', id: b };
   if (a === 'skills' && b && !c) return { v: 'skills', id: b };

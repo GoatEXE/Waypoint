@@ -41,7 +41,7 @@ const SKILL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const SKILL_CATEGORY_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/;
 const SKILL_SOURCES = new Set(['builtin', 'local', 'hub']);
 const WAYPOINT_SKILLS = new Set(['waypoint-ceo-bridge', ONBOARDING_SKILL_NAME]);
-const LOCKED_SKILLS = new Set(['waypoint-ceo-bridge', 'hermes-agent']);
+const LOCKED_SKILLS = new Set(['waypoint-ceo-bridge', 'waypoint-seat', 'hermes-agent']);
 const MAX_SKILLS = 500;
 const MAX_SKILL_FILES = 80;
 const GATEWAY_READY_ATTEMPTS = 40;
@@ -103,30 +103,43 @@ export class HermesRuntime {
     };
   }
 
-  async skills() {
+  skillScript(script, seat) {
+    if (seat === 'ceo') return script;
+    if (!/^[a-z][a-z0-9-]{1,30}$/.test(seat) || ['default', 'hermes'].includes(seat)) throw badRequest('Invalid skill profile');
+    return `import os
+from pathlib import Path
+root = Path(os.environ['HERMES_HOME']).resolve()
+home = root / 'profiles' / ${JSON.stringify(seat)}
+if home.resolve() != home or not home.is_dir() or not (home / 'config.yaml').is_file():
+    raise RuntimeError('Seat profile unavailable')
+os.environ['HERMES_HOME'] = str(home)
+` + script;
+  }
+
+  async skills(seat = 'ceo') {
     const inspected = await this.inspect({ allowMissing: true });
     const runtime = inspected.exists ? inspected.state : { state: 'missing', running: false };
     if (!runtime.running) return { available: false, runtime, skills: [], counts: skillCounts([]), message: 'Hermes CEO is not running.' };
-    const parsed = await this.readNativeSkills();
+    const parsed = await this.readNativeSkills(seat);
     const skills = normalizeSkills(parsed.skills, [this.config.bridge.token]);
-    return { available: true, runtime, source: 'native-hermes', scope: 'ceo', skills, counts: skillCounts(skills), checkedAt: new Date().toISOString() };
+    return { available: true, runtime, source: 'native-hermes', scope: seat, skills, counts: skillCounts(skills), checkedAt: new Date().toISOString() };
   }
 
-  async skill(name) {
+  async skill(name, seat = 'ceo') {
     name = normalizeSkillName(name);
     const inspected = await this.inspect({ allowMissing: true });
     const runtime = inspected.exists ? inspected.state : { state: 'missing', running: false };
     if (!runtime.running) return { available: false, runtime, skill: null, message: 'Hermes CEO is not running.' };
-    const result = await this.execPython(SKILL_DETAIL_SCRIPT, JSON.stringify({ name }), { outputLimitBytes: 7 * 1024 * 1024 });
+    const result = await this.execPython(this.skillScript(SKILL_DETAIL_SCRIPT, seat), JSON.stringify({ name }), { outputLimitBytes: 7 * 1024 * 1024 });
     const parsed = parseSkillPayload(result.stdout, 'Hermes skill detail returned an unexpected shape');
     if (parsed.ok !== true || !parsed.skill) {
       if (parsed.error === 'not_found') throw notFound('Hermes skill not found', { name });
       throw lifecycleError('Hermes could not read skill detail');
     }
-    return { available: true, runtime, source: 'native-hermes', scope: 'ceo', skill: normalizeSkillDetail(parsed.skill, [this.config.bridge.token]), checkedAt: new Date().toISOString() };
+    return { available: true, runtime, source: 'native-hermes', scope: seat, skill: normalizeSkillDetail(parsed.skill, [this.config.bridge.token]), checkedAt: new Date().toISOString() };
   }
 
-  async setSkillEnabled(name, input = {}) {
+  async setSkillEnabled(name, input = {}, seat = 'ceo') {
     name = normalizeSkillName(name);
     if (typeof input?.enabled !== 'boolean') throw badRequest('enabled must be a boolean');
     if (LOCKED_SKILLS.has(name) && input.enabled === false) throw conflict('This Hermes skill is locked and cannot be disabled from Waypoint.', { name });
@@ -134,7 +147,7 @@ export class HermesRuntime {
       const inspected = await this.inspect({ allowMissing: true });
       const runtime = inspected.exists ? inspected.state : { state: 'missing', running: false };
       if (!runtime.running) throw lifecycleError('The Hermes CEO must be running before changing skill availability.', { state: runtime.state });
-      const result = await this.execPython(SET_SKILL_ENABLED_SCRIPT, JSON.stringify({ name, enabled: input.enabled }), { outputLimitBytes: 512 * 1024 });
+      const result = await this.execPython(this.skillScript(SET_SKILL_ENABLED_SCRIPT, seat), JSON.stringify({ name, enabled: input.enabled }), { outputLimitBytes: 512 * 1024 });
       const parsed = parseSkillPayload(result.stdout, 'Hermes skill update returned an unexpected shape');
       if (parsed.ok !== true || !Array.isArray(parsed.skills)) {
         if (parsed.error === 'not_found') throw notFound('Hermes skill not found', { name });
@@ -144,12 +157,12 @@ export class HermesRuntime {
       const skills = normalizeSkills(parsed.skills, [this.config.bridge.token]);
       const skill = skills.find((entry) => entry.name === name);
       if (!skill) throw notFound('Hermes skill not found', { name });
-      return { available: true, runtime, source: 'native-hermes', scope: 'ceo', skill, skills, counts: skillCounts(skills), checkedAt: new Date().toISOString() };
+      return { available: true, runtime, source: 'native-hermes', scope: seat, skill, skills, counts: skillCounts(skills), checkedAt: new Date().toISOString() };
     });
   }
 
-  async readNativeSkills() {
-    const result = await this.execPython(LIST_SKILLS_SCRIPT, '', { outputLimitBytes: 512 * 1024 });
+  async readNativeSkills(seat = 'ceo') {
+    const result = await this.execPython(this.skillScript(LIST_SKILLS_SCRIPT, seat), '', { outputLimitBytes: 512 * 1024 });
     const parsed = parseSkillPayload(result.stdout, 'Hermes skill list returned an unexpected shape');
     if (parsed.ok !== true || !Array.isArray(parsed.skills)) throw lifecycleError('Hermes could not list its skills');
     return parsed;

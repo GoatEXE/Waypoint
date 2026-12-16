@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 
-export type NavIconName = 'tasks' | 'org' | 'board' | 'inbox' | 'routines' | 'artifacts' | 'skills' | 'connectors' | 'settings' | 'help' | 'profile' | 'sun' | 'moon';
+export type NavIconName = 'seats' | 'pods' | 'tasks' | 'org' | 'board' | 'inbox' | 'routines' | 'artifacts' | 'skills' | 'connectors' | 'settings' | 'help' | 'profile' | 'sun' | 'moon';
 
 const PATHS: Record<NavIconName, ReactNode> = {
+  seats: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-1a8 8 0 0 1 16 0v1" /></>,
+  pods: <><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="8.5" y="14" width="7" height="7" rx="2" /></>,
   tasks: <><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></>,
   org: <><rect x="9" y="2" width="6" height="6" rx="1" /><rect x="2" y="16" width="6" height="6" rx="1" /><rect x="16" y="16" width="6" height="6" rx="1" /><path d="M5 16v-3h14v3M12 8v5" /></>,
   board: <><circle cx="9" cy="7" r="4" /><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /><path d="M22 21v-1a6 6 0 0 0-4-5.65" /></>,

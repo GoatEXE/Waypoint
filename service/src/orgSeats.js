@@ -37,7 +37,7 @@ export const SEAT_PROFILE_SCRIPT = String.raw`
 import json, os, sys
 import hermes_yaml as yaml
 p = json.loads(sys.stdin.read() or '{}')
-home = os.path.join(os.environ['HERMES_HOME'], 'profiles', p['id'])
+home = os.environ['HERMES_HOME'] if p['id'] == 'ceo' else os.path.join(os.environ['HERMES_HOME'], 'profiles', p['id'])
 if not os.path.isdir(home):
     print(json.dumps({'ok': False, 'error': 'not_found'})); sys.exit(0)
 files = p.get('files', {})
@@ -167,12 +167,13 @@ export class OrgSeats {
   }
 
   async profile(id) {
-    const [files, seats] = await Promise.all([this.#profile(id), this.list()]);
+    const [files, seats] = await Promise.all([this.#profile(id), id === 'ceo' ? { seats: [] } : this.list()]);
     const seat = seats.seats.find((item) => item.id === id);
     return { id, description: seat?.description || '', board: Boolean(seat?.board), soul: files.soul, memory: files.memory, user: files.user, model: files.model };
   }
 
   async updateProfile(id, input = {}) {
+    if (RESERVED.has(id)) throw conflict('Use CEO settings to edit this profile.');
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw badRequest('body must be an object');
     const extra = Object.keys(input).filter((key) => !['description', 'soul', 'memory', 'user', 'model', 'board'].includes(key));
     if (extra.length) throw badRequest('unsupported seat fields', { fields: extra.slice(0, 10) });

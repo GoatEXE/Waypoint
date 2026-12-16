@@ -4,13 +4,9 @@ import { ACC } from '../model';
 import { activeProject, useRoute, type View } from '../routes';
 import { useStore } from '../store';
 import { NavIcon, type NavIconName } from './NavIcon';
-import { api, pendingLearning, recent, type OrgSeat } from '../api';
+import { pendingLearning } from '../api';
 import { needsYou } from '../taskQueueModel';
-import { SeatMark } from './ProviderMark';
-import { SeatIcon } from './SeatIcon';
-import { DRY_RUN_REASON } from '../dryRun';
 import { runtimeHealth } from '../runtimeHealth';
-import { seatWork } from '../seatModel';
 import { missionPath, moveMission, routeMission, SIDEBAR_MISSION_LIMIT, sidebarMissionLabel, visibleMissions } from '../missionsModel';
 import type { Mission, Project } from '../api';
 import { ceoNameOf } from '../orgModel';
@@ -28,7 +24,8 @@ const WORKSPACE: [View & NavIconName, string][] = [
 const ORG: [View & NavIconName, string][] = [
   ['org', 'Organization'],
   ['board', 'Board'],
-  ['skills', 'Skills'],
+  ['seats', 'Seats'],
+  ['pods', 'Pods'],
   ['connectors', 'Connectors'],
 ];
 
@@ -39,27 +36,16 @@ function AddButton({ onClick, disabledReason }: { onClick: () => void; disabledR
 export function Sidebar() {
   const { state, set, openModal, loadBoard, reorderMissions } = useStore();
   const nav = useNavigate();
-  const dryRun = state.config?.dryRun ? DRY_RUN_REASON : undefined;
   const route = useRoute();
   const activeProj = activeProject(route);
-  const [seats, setSeats] = useState<OrgSeat[]>(() => recent(api.orgSeats)?.seats ?? []);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; place: 'before' | 'after' } | null>(null);
-  const shownPods = state.pods.filter(pod => pod.status === 'active' || pendingLearning(pod) > 0);
   const attention = needsYou(state.board).length + state.pods.filter(pod => pendingLearning(pod) > 0).length;
   useEffect(() => {
-    let active = true;
-    const refresh = async () => {
-      try {
-        const [orgSeats] = await Promise.all([api.orgSeats().catch(() => ({ seats: [] as OrgSeat[] })), loadBoard()]);
-        if (!active) return;
-        setSeats(orgSeats.seats);
-      } catch {   }
-    };
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), 30000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [state.missions.missions, loadBoard]);
+    void loadBoard();
+    const timer = window.setInterval(() => void loadBoard(), 30000);
+    return () => window.clearInterval(timer);
+  }, [loadBoard]);
   const { label: hermesLabel, ready: hermesReady } = runtimeHealth(state.runtime.status, state.runtime.error, state.runtime.checked);
   const missionLabel = sidebarMissionLabel(state.missions);
   const missions = state.missions.status === 'ready' ? state.missions.missions : [];
@@ -146,7 +132,7 @@ export function Sidebar() {
           <div key={title} className="sb-section">
             <div className="sb-label sb-label-pad">{title}</div>
             {items.map(([v, label]) => (
-              <div key={v} className={'sb-item' + (route.v === v ? ' active' : '') + (SOON.has(v) ? ' soon' : '')} title={SOON.has(v) ? 'Coming soon' : undefined} onClick={() => nav('/' + v)}>
+              <div key={v} className={'sb-item' + ((route.v === v || (v === 'seats' && ['seat', 'skills'].includes(route.v)) || (v === 'pods' && route.v === 'pod')) ? ' active' : '') + (SOON.has(v) ? ' soon' : '')} title={SOON.has(v) ? 'Coming soon' : undefined} onClick={() => nav('/' + v)}>
                 <div className="sb-icon"><NavIcon name={v} /></div>
                 <span>{label}</span>
                 {v === 'inbox' && attention > 0 && <span className="sb-count">{attention}</span>}
@@ -189,31 +175,6 @@ export function Sidebar() {
           )}
         </div>
 
-        <div className="sb-section">
-          <div className="sb-label-row"><span className="sb-label">PODS</span><AddButton onClick={() => openModal('pod')} disabledReason={dryRun} /></div>
-          {!shownPods.length && <div className="sb-item" style={{ color: 'var(--faint)', cursor: 'default' }}>No pods</div>}
-          {shownPods.map(pod => (
-            <div key={pod.name} className={'sb-item' + (route.v === 'pod' && route.id === pod.name ? ' active' : '')} title={pod.purpose} onClick={() => nav('/pods/' + pod.name)}>
-              <span className="sb-name mono">{pod.name}</span>
-              <span className="sb-meta">{pod.status === 'active' ? pod.seats.length : 'review'}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="sb-section">
-          <div className="sb-label-row"><span className="sb-label">SEATS</span><AddButton onClick={() => openModal('seat')} disabledReason={dryRun} /></div>
-          {!seats.length && <div className="sb-item" style={{ color: 'var(--faint)', cursor: 'default' }}>No seats</div>}
-          {seats.map(seat => (
-            <div key={seat.id} className={'sb-item' + (route.v === 'seat' && route.id === seat.id ? ' active' : '')} title={seat.description} onClick={() => nav('/seats/' + encodeURIComponent(seat.id))}>
-              <div className="sb-icon"><SeatIcon id={seat.id} description={seat.description} size={14} /></div>
-              <span className="sb-name">{seat.id}</span>
-              <span className="sb-seat-end">
-                {seatWork(seat.id, state.board).state === 'running' && <span className="thread-row-busy" title="Working" />}
-                <SeatMark provider={seat.provider} />
-              </span>
-            </div>
-          ))}
-        </div>
       </div>
 
       <div className="sb-footer">
