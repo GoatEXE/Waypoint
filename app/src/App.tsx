@@ -68,11 +68,11 @@ export function App() {
     return () => window.removeEventListener('waypoint:navigate', open);
   }, [navigate]);
   const { state } = useStore();
-  const { pathname } = useLocation();
+  const { pathname: route } = useLocation();
+  const pathname = route.startsWith('/board/') ? '/board' : route;
   const mainRef = useRef<HTMLElement>(null);
 
-  const pageKey = pathname.startsWith('/board/') ? '/board' : pathname;
-  useEffect(() => { mainRef.current?.scrollTo(0, 0); }, [pageKey]);
+  useEffect(() => { mainRef.current?.scrollTo(0, 0); }, [pathname]);
   const paneShown = usePresence(state.pane.open, PANE_EXIT_MS);
 
   if (!state.org.loaded || !state.user.loaded) return null;
@@ -88,7 +88,7 @@ export function App() {
         <RuntimeBanner />
         <main ref={mainRef} className="main-scroll">
 
-          <div key={pathname.startsWith('/skills/') ? '/skills' : pageKey} className="route-enter"><View /></div>
+          <div key={pathname.startsWith('/skills/') ? '/skills' : pathname} className="route-enter"><View /></div>
         </main>
       </div>
       {paneShown && <RightPane closing={!state.pane.open} />}
