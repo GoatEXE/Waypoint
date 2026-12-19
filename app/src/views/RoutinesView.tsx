@@ -89,7 +89,9 @@ export function RoutinesView() {
     <div className="routine-actions"><h1 className="h1">Routines</h1>
       {editing === undefined && !selected && <button className="btn btn-primary" disabled={!data?.available} onClick={() => edit(null)}>New routine</button>}</div>
     {error && <div role="alert">{error}</div>}
-    {!data ? <p>Loading schedules…</p> : !data.available ? <p>{data.dryRun ? 'Scheduling is disabled in dry run.' : 'Scheduler unavailable.'}</p> : !state.runtime.status?.runtime.running && <p>Hermes is unavailable. Due runs will be skipped until it returns.</p>}
+    {!data && <p>Loading schedules…</p>}
+    {data && !data.available && !data.dryRun && <p>Scheduler unavailable.</p>}
+    {data?.available && !state.runtime.status?.runtime.running && <p>Hermes is unavailable. Due runs will be skipped until it returns.</p>}
     {editing !== undefined ? <Editor routine={editing || undefined} seats={seats} cancel={() => edit(undefined)} done={() => { edit(undefined); refresh(); }} /> : <>
       <div className="routine-actions">
         <button className="btn btn-ghost" onClick={() => navigate({})}>All routines</button>
