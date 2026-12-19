@@ -16,8 +16,6 @@ import { ProjectView } from './views/ProjectView';
 import { TaskView } from './views/TaskView';
 import { ArtifactsView, RoutinesView } from './views/WorkspaceViews';
 import { MessageInboxView } from './views/MessageInboxView';
-import { SkillsView } from './views/SkillsView';
-import { ConnectorsView } from './views/ConnectorsView';
 import { SettingsView } from './views/SettingsView';
 import { TasksView } from './views/TasksView';
 import { ProjectDialog } from './components/ProjectDialog';
@@ -31,7 +29,8 @@ import { GitHubCallbackView } from './views/GitHubCallbackView';
 import { OrgSetupView, UserSetupView } from './views/OrgSetupView';
 
 function View() {
-  const r = parseRoute(useLocation().pathname);
+  const location = useLocation();
+  const r = parseRoute(location.pathname);
   switch (r.v) {
     case 'dashboard': return <DashboardView />;
     case 'board': return <BoardView id={r.id} />;
@@ -44,13 +43,13 @@ function View() {
     case 'pod': return <PodView name={r.id!} />;
     case 'seats': return <Directory />;
     case 'pods': return <Directory pods />;
-    case 'seat': return <SeatView id={r.id!} />;
+    case 'seat': return <SeatView id={r.id!} section={r.seatSection ?? 'overview'} />;
     case 'inbox': return <MessageInboxView />;
     case 'routines': return <RoutinesView />;
     case 'artifacts': return <ArtifactsView />;
-    case 'skills': return r.agent ? <SkillsView key={r.agent} agent={r.agent} name={r.id} /> : <Navigate replace to={'/seats/ceo/skills' + (r.id ? '/' + encodeURIComponent(r.id) : '')} />;
-    case 'connectors': return <ConnectorsView />;
-    case 'settings': return <SettingsView />;
+    case 'skills': return r.agent ? <SeatView id={r.agent} section="skills" skill={r.id} /> : <Navigate replace to={'/seats/ceo/skills' + (r.id ? '/' + encodeURIComponent(r.id) : '')} />;
+    case 'connectors': return <Navigate replace to={'/settings/connectors' + location.search + location.hash} />;
+    case 'settings': return <SettingsView section={r.settingsSection ?? 'organization'} />;
     case 'help': return <HelpView />;
     case 'profile': return <ProfileView />;
     default: return (
@@ -72,6 +71,7 @@ export function App() {
   const { state } = useStore();
   const { pathname: route } = useLocation();
   const pathname = route.startsWith('/board/') ? '/board' : route;
+  const viewKey = pathname.match(/^\/seats\/[^/]+|^\/settings(?=\/|$)/)?.[0] ?? pathname;
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => { mainRef.current?.scrollTo(0, 0); }, [pathname]);
@@ -90,7 +90,7 @@ export function App() {
         <RuntimeBanner />
         <main ref={mainRef} className="main-scroll">
 
-          <div key={pathname.replace(/(\/seats\/[^/]+\/skills)\/.*$/, '$1')} className="route-enter"><View /></div>
+          <div key={viewKey} className="route-enter"><View /></div>
         </main>
       </div>
       {paneShown && <RightPane closing={!state.pane.open} />}

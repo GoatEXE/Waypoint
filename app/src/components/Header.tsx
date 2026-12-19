@@ -8,7 +8,7 @@ import { DryRunBadge } from './DryRunBanner';
 interface Crumb { label: string; to: string; mono?: boolean }
 
 const WS: Partial<Record<Route['v'], string>> = { routines: 'Routines', artifacts: 'Artifacts', settings: 'Settings', help: 'Help', profile: 'Profile' };
-const ORG: Partial<Record<Route['v'], string>> = { org: 'Organization', seats: 'Seats', pods: 'Pods', board: 'Board', skills: 'Skills', connectors: 'Connectors' };
+const ORG: Partial<Record<Route['v'], string>> = { org: 'Organization', seats: 'Seats', pods: 'Pods', board: 'Board', skills: 'Skills' };
 
 export function crumbsFor(r: Route, projects: Project[], board: BoardTask[]): Crumb[] {
   const m: Crumb = { label: 'Projects', to: '/projects' };
@@ -22,6 +22,9 @@ export function crumbsFor(r: Route, projects: Project[], board: BoardTask[]): Cr
     case 'projects': return [m];
     case 'project': return [m, { label: projects.find(p => p.id === r.id)?.name || 'Project', to: '/projects/' + r.id }];
     case 'task': return taskCrumbs(r.id!);
+    case 'skills':
+      if (r.agent) return [{ label: 'Seats', to: '/seats' }, { label: r.agent, to: '/seats/' + encodeURIComponent(r.agent), mono: true }, { label: 'Skills', to: '/seats/' + encodeURIComponent(r.agent) + '/skills' }];
+      return [];
     case 'seat': return [{ label: 'Seats', to: '/seats' }, { label: r.id!, to: '/seats/' + r.id, mono: true }];
     case 'pod': return [{ label: 'Pods', to: '/pods' }, { label: r.id!, to: '/pods/' + r.id, mono: true }];
     case 'inbox': return [{ label: 'Workspace', to: '/inbox' }, { label: 'Inbox', to: '/inbox' }];

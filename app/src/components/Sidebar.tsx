@@ -25,7 +25,6 @@ const ORG: [View & NavIconName, string][] = [
   ['board', 'Board'],
   ['seats', 'Seats'],
   ['pods', 'Pods'],
-  ['connectors', 'Connectors'],
 ];
 
 function AddButton({ onClick, disabledReason }: { onClick: () => void; disabledReason?: string }) {

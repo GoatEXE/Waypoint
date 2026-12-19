@@ -8,7 +8,7 @@ Waypoint is an early foundation for a Hermes-based delegation system. The Electr
 - Work is a Hermes kanban board. The gateway dispatcher starts assigned tasks on their seats. Waypoint shows the board, a GitHub-style thread per task, and an inbox of tasks waiting on you.
 - You talk to the CEO directly, in a General thread or a thread per task.
 - Projects with local folders and optional GitHub repositories are stored by the service and reachable by the CEO through a token-protected bridge.
-- Connectors handles provider sign-in and the CEO seat controls model selection; the Skills page enables or disables CEO skills.
+- Open Settings → Connectors to sign in to providers or connect GitHub. Under Seats, choose a seat and open Model or Skills to configure it.
 
 Current limits (details in `docs/status-and-limitations.md`):
 

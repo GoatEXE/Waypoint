@@ -239,7 +239,7 @@ export const api = {
   openHermesPortal: (target: string) => json<HermesPortalStatus & { url: string }>('/hermes-portal', { method: 'POST', body: JSON.stringify({ target }) }),
   closeHermesPortal: () => json<HermesPortalStatus>('/hermes-portal', { method: 'DELETE', body: '{}' }),
   seatProfile: (seat: string) => json<SeatProfile>(`/org/seats/${encodeURIComponent(seat)}`),
-  updateSeatProfile: (seat: string, patch: Partial<Omit<SeatProfile, 'id'>>) => json<SeatProfile>(`/org/seats/${encodeURIComponent(seat)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  updateSeatProfile: (seat: string, patch: Partial<Omit<SeatProfile, 'id' | 'limits'>>) => json<SeatProfile>(`/org/seats/${encodeURIComponent(seat)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   seatFeedback: (seat: string, task: string) => json<SeatFeedbackConversation>(`/seats/${encodeURIComponent(seat)}/feedback?task=${encodeURIComponent(task)}`),
   sendSeatFeedback: (seat: string, task: string, message: string, rating?: 'up' | 'down' | null) => json<SeatFeedbackConversation>(`/seats/${encodeURIComponent(seat)}/feedback`, { method: 'POST', body: JSON.stringify({ task, message, ...(rating ? { rating } : {}) }) }),
   task: (ref: string) => json<BoardTaskDetail>(`/tasks/${encodeURIComponent(ref)}`),
@@ -311,7 +311,8 @@ export interface LearningItem { id: string; seat: string; from: string; kind: 's
 export interface Pod { name: string; slug: string; purpose: string; durable: boolean; status: 'active' | 'closed'; seats: PodSeat[]; lead?: string | null; createdAt: string; closedAt: string | null; seatsRemoved?: boolean; learning?: { computedAt: string; reviewedAt?: string; items: LearningItem[] } }
 export const pendingLearning = (pod: Pod) => (pod.learning?.items || []).filter(item => !item.decision).length;
 export interface PodEntry { at: string; kind: 'task' | 'comment' | 'review_requested' | 'completed' | 'blocked'; author: string | null; to?: string | null; text: string; ref: string | null; title: string }
-export interface SeatProfile { id: string; description: string; board?: boolean; soul: string; memory: string; user: string; model: { provider: string; default: string } }
+export type AgentFile = 'soul' | 'memory' | 'user' | 'agents';
+export interface SeatProfile { id: string; description: string; board?: boolean; soul: string; memory: string; user: string; agents: string; limits: Record<AgentFile, number>; model: { provider: string; default: string } }
 export interface OrgSeat { id: string; description: string; model: string; provider: string; board?: boolean }
 export type BoardMeetingStatus = 'running' | 'done' | 'failed' | 'interrupted';
 export interface BoardMessage { role: 'user' | 'seat' | 'ceo'; seat?: string; round?: number; text: string; at: string; pass?: boolean; failed?: boolean; error?: string; items?: ActivityItem[] }

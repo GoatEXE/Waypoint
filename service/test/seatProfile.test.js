@@ -19,7 +19,7 @@ function seats() {
 
 test('a seat profile reads its description, files, and model', async () => {
   const { orgSeats } = seats();
-  assert.deepEqual(await orgSeats.profile('dev'), { id: 'dev', description: 'Builds things', board: false, soul: 'soul', memory: '', user: 'u', model: { provider: 'anthropic', default: 'claude-opus-5-5' } });
+  assert.deepEqual(await orgSeats.profile('dev'), { id: 'dev', description: 'Builds things', board: false, soul: 'soul', memory: '', user: 'u', agents: '', limits: { soul: 20000, agents: 20000, memory: 2200, user: 1375 }, model: { provider: 'anthropic', default: 'claude-opus-5-5' } });
 });
 
 test('seat edits write files, describe the profile, and set the model', async () => {
@@ -33,6 +33,16 @@ test('seat edits write files, describe the profile, and set the model', async ()
   await assert.rejects(orgSeats.updateProfile('dev', { model: { provider: 'other', default: 'x' } }), /not supported/);
   await assert.rejects(orgSeats.updateProfile('dev', { secrets: 'x' }), /unsupported/);
   await assert.rejects(orgSeats.updateProfile('Bad', { soul: 'x' }), /seat id/);
+});
+
+test('agent instructions accept AGENTS.md and enforce the per-file ceiling by Unicode character', async () => {
+  const { orgSeats, writes } = seats();
+  const agents = '🌐'.repeat(20000);
+  await orgSeats.updateProfile('dev', { agents });
+  assert.equal(writes[0].agents, agents);
+  await assert.rejects(orgSeats.updateProfile('dev', { agents: agents + 'x' }), /20000/);
+  await assert.rejects(orgSeats.updateProfile('dev', { limits: {} }), /unsupported/);
+  await assert.rejects(orgSeats.updateProfile('ceo', { agents: 'x' }), /CEO settings/);
 });
 
 test('seat skill keeps follow-ups to a seat whose role fits', () => {

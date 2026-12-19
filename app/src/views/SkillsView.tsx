@@ -116,7 +116,6 @@ export function SkillsView({ name, agent }: { name?: string; agent: string }) {
 
   return (
     <div className="page catalog skills-page">
-      <Link className="skills-back" to={profile} >← {agent}</Link>
       <WorkspaceHead title="Skills" lede="Availability applies to this profile. Built-in instructions may be shared." />
       <div className="skills-toolbar">
         <label className="skills-search-wrap">

@@ -64,6 +64,10 @@ Returns service health and dependency-neutral process status.
 Returns sanitized runtime configuration such as dry-run status, data directory, and CEO runtime settings. It never returns secrets.
 
 
+## `GET` and `PATCH /org/seats/:id`
+
+The profile includes `soul`, `memory`, `user`, and `agents` with per-file character budgets in `limits`. Files live in the seat's Hermes home. MEMORY.md and USER.md are under `memories/`. The editor uses the configured memory and context caps up to 20,000 characters. CEO files and dry-run profiles are read-only.
+
 ## `GET` and `POST /org/seats`
 
 The organization's seats are Hermes profiles inside the CEO's Hermes install (`<hermes-home>/profiles`). `GET` returns `{ seats: [{ id, description, model, provider }] }`. `POST` hires a seat: `{ "id": "designer", "description": "UI and UX design", "cloneFrom": "builder" }`.
