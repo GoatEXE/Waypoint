@@ -7,7 +7,6 @@ import { taskLabel } from '../taskQueueModel';
 import { useStore } from '../store';
 import { commentPlaceholder, confirmCopy, taskPrimary, type ConfirmKind } from '../taskActionsModel';
 import { errorText } from '../runtimeHealth';
-import { PullRequestPreview } from './PullRequestPreview';
 import { PrPicker } from './PrPicker';
 import { needsPrLink, prNeededFrom, type PrNeeded } from '../prLinkModel';
 
@@ -227,7 +226,6 @@ export function TaskThread({ task, activity, actions, compact = false, children 
         </div>
       )}
       {task.lastError && <div role="alert" style={{ fontSize: 12.5, color: 'var(--text)', padding: '10px 12px', border: '1px dashed var(--border-6)', borderRadius: 8 }}>{task.lastError}</div>}
-      {task.pullRequest && <PullRequestPreview url={task.pullRequest} />}
       {needsPrLink(task) && !prNeeded && <div role="status" style={{ fontSize: 12.5, color: 'var(--muted)', padding: '10px 12px', border: '1px dashed var(--border-6)', borderRadius: 8 }}>{task.assignee || 'The seat'} hasn't linked a pull request for {task.prRepo}. Approving will ask you to pick or paste it.</div>}
       {!closed && (
         <form className="stack task-thread-composer" style={{ gap: 8 }} onSubmit={e => { e.preventDefault(); void submitComment(); }}>

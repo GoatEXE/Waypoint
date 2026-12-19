@@ -432,7 +432,7 @@ function CeoChat({ settled = false }: { settled?: boolean }) {
           <UserBubble text={ceo.failedMessage} attachments={ceo.failedAttachments} meta="Reply not confirmed">
             <div className="stack" style={{ gap: 6, alignItems: 'flex-end' }}>
               {ceo.sendError && <div role="alert" style={{ fontSize: 11.5, color: 'var(--faint)', textAlign: 'right' }}>{ceo.sendError}</div>}
-              {ceo.sendError && !health.ready && <button className="btn sm btn-primary" onClick={() => nav(health.cause === 'setup' ? '/connectors' : '/settings')}>{health.cause === 'setup' ? 'Open Connectors' : 'Open Settings'}</button>}
+              {ceo.sendError && !health.ready && <button className="btn sm btn-primary" onClick={() => nav(health.canStart ? '/seats/ceo' : health.cause === 'setup' ? '/connectors' : '/settings')}>{health.canStart ? 'Open CEO seat' : health.cause === 'setup' ? 'Open Connectors' : 'Open Settings'}</button>}
               <button className="btn sm btn-ghost" onClick={refreshConversation} disabled={ceo.loading}>Refresh conversation</button>
             </div>
           </UserBubble>

@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { publicConfig } from './config.js';
 import { ATTACHMENT_UPLOAD_MAX_BYTES, isImageAttachment } from './attachments.js';
 import { badRequest, forbidden, payloadTooLarge, toErrorResponse, unsupportedMediaType } from './errors.js';
+import { projectFolders } from './projectFolders.js';
 import { preview } from './routines.js';
 import { ArtifactLibrary } from './artifacts.js';
 import { cacheableRead } from './readCache.js';
@@ -64,7 +65,7 @@ function createJsonHandler(logger, dispatch) {
   };
 }
 
-async function route(request, url, { routines, config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger, desktop }) {
+async function route(request, url, { routines, config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, logger, desktop }) {
   const { pathname } = url;
   const method = request.method;
   if (pathname === '/routines' && method === 'GET') return { body: await routines.list() };
@@ -87,13 +88,6 @@ async function route(request, url, { routines, config, store, organization, user
       const body = await readBody(request);
       return { body: await seatFeedback.send(seat, body?.task || '', { message: body?.message, rating: body?.rating }) };
     }
-  }
-  if (devMode && pathname.startsWith('/dev')) {
-    if (method === 'GET' && pathname === '/dev') return { body: await devMode.status({ refresh: url.searchParams.get('refresh') === '1' }) };
-    if (method === 'PUT' && pathname === '/dev') return { body: await devMode.setEnabled(await readBody(request)) };
-    if (method === 'POST' && pathname === '/dev/update') return { status: 202, body: await devMode.requestUpdate() };
-    if (method === 'POST' && pathname === '/dev/previews') return { status: 202, body: await devMode.startPreview(await readBody(request)) };
-    if (method === 'DELETE' && pathname === '/dev/previews') return { body: await devMode.stopPreview() };
   }
   const profileMatch = pathname.match(/^\/org\/seats\/([^/]+)$/);
   if (profileMatch && orgSeats) {
@@ -231,6 +225,7 @@ async function route(request, url, { routines, config, store, organization, user
   match = pathname.match(/^\/pods\/([^/]+)\/learning\/([0-9a-f]{16})$/);
   if (method === 'POST' && match) return { body: await pods.decide(decodeRouteParam(match[1]), match[2], await readBody(request)) };
 
+  if (!desktop && method === 'POST' && pathname === '/project-folders') return { body: await projectFolders((await readBody(request)).directory) };
   if (method === 'GET' && pathname === '/project-root') return { body: { root: await store.projectRoot() } };
   if (method === 'PUT' && pathname === '/project-root') return { body: await store.setProjectRoot((await readBody(request)).root) };
   if (method === 'GET' && pathname === '/projects') return { body: { projects: await store.listProjects() } };

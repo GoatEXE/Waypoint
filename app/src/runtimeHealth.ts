@@ -17,7 +17,7 @@ const CAUSES: Record<RuntimeCause, Omit<RuntimeHealth, 'cause'>> = {
   hermes: { label: 'Hermes not installed', message: "Hermes isn't installed.", next: 'Install Hermes (or set HERMES_BIN), then retry.', ready: false, canStart: false },
   'ceo-missing': { label: 'CEO not created', message: "The CEO hasn't been created yet.", next: 'Start the CEO to create it.', ready: false, canStart: true },
   'ceo-stopped': { label: 'CEO stopped', message: 'The CEO is stopped.', next: 'Start the CEO, then retry.', ready: false, canStart: true },
-  setup: { label: 'CEO setup needed', message: 'The CEO needs a model.', next: 'Connect a model in Settings.', ready: false, canStart: false },
+  setup: { label: 'CEO setup needed', message: 'The CEO needs a model.', next: 'Choose a model on the CEO seat.', ready: false, canStart: false },
   ready: { label: 'CEO ready', message: 'The CEO is running.', next: '', ready: true, canStart: false },
 };
 

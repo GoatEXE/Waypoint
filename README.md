@@ -8,7 +8,7 @@ Waypoint is an early foundation for a Hermes-based delegation system. The Electr
 - Work is a Hermes kanban board. The gateway dispatcher starts assigned tasks on their seats. Waypoint shows the board, a GitHub-style thread per task, and an inbox of tasks waiting on you.
 - You talk to the CEO directly, in a General thread or a thread per task.
 - Projects with local folders and optional GitHub repositories are stored by the service and reachable by the CEO through a token-protected bridge.
-- Settings / Models handles CEO provider login and model; the Skills page enables or disables CEO skills.
+- Connectors handles provider sign-in and the CEO seat controls model selection; the Skills page enables or disables CEO skills.
 
 Current limits (details in `docs/status-and-limitations.md`):
 
@@ -69,7 +69,6 @@ Unsigned macOS builds direct you to GitHub for the download. Development builds 
 
 Run `npm run dev:web` to start the service and Vite, sign in and open http://127.0.0.1:5173. Use `npm run dev:web -- --no-open` to skip opening the browser. To pair another browser, visit http://127.0.0.1:5173/__waypoint/pair and run `npm --prefix app run approve -- <fingerprint shown>`. The browser and desktop services both use bridge port 3080 by default. Stop one before launching the other.
 
-With Developer mode on (Settings), Waypoint can update itself in place from `main` and preview a pull request from an approval on port 5174. See `docs/api.md`.
 
 The pieces still run on their own: `npm start` in `service/`, `npm run dev` in `app/`, and `npm run open` in `app/` to sign in.
 

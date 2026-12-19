@@ -91,7 +91,7 @@ export function SkillsView({ name, agent }: { name?: string; agent: string }) {
       <Link className="skills-back" to={base}><ChevronLeftIcon /> {agent} · Skills</Link>
       {error && <div role="alert">{error}</div>}
       {state === 'loading' && <div role="status">Loading skill…</div>}
-      {state === 'stopped' && <div className="empty">Start the CEO in Settings to read this skill.</div>}
+      {state === 'stopped' && <div className="empty">Start the CEO from the CEO seat to read this skill.</div>}
       {(state === 'ready' || state === 'empty') && !selected && <div className="empty">This skill is no longer installed.</div>}
       {selected && (
         <>
@@ -130,7 +130,7 @@ export function SkillsView({ name, agent }: { name?: string; agent: string }) {
       </div>
       {error && <div className="empty" role="alert">Could not load skills. {error}</div>}
       {state === 'loading' && <div role="status">Loading skills…</div>}
-      {state === 'stopped' && <div className="empty">Start the CEO in Settings to see installed skills.</div>}
+      {state === 'stopped' && <div className="empty">Start the CEO from the CEO seat to see installed skills.</div>}
       {state === 'empty' && <div className="empty">No installed skills found.</div>}
       {state === 'ready' && !controlsReady && <div role="status">Skill availability is temporarily unavailable.</div>}
       {state === 'ready' && visibleSkills.length === 0 && (

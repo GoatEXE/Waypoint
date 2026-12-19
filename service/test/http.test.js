@@ -196,3 +196,36 @@ test('named CEO conversations validate projects, link tasks and cannot be resurr
     assert.equal((await request('PATCH', path, { settled: false })).status, 404);
   } finally { await stop(app.server, app.bridgeServer); }
 });
+
+test('project folder browser returns usable directories only on the control API', async t => {
+  const app = await start();
+  t.after(() => stop(app.server, app.bridgeServer));
+  const directory = path.join(app.config.dataDir, 'picker');
+  const child = path.join(directory, 'Existing project');
+  await fs.mkdir(child, { recursive: true });
+  await fs.writeFile(path.join(directory, 'file.txt'), '');
+  const post = (base, body) => fetch(base + '/project-folders', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  assert.equal((await post(app.bridgeBase, { directory })).status, 404);
+  assert.equal((await post(app.base, { directory: 'relative' })).status, 400);
+  assert.equal((await post(app.base, { directory: path.join(child, 'missing') })).status, 400);
+  const listing = await (await post(app.base, { directory })).json();
+  assert.deepEqual(listing.folders, ['Existing project']);
+  const selected = await (await post(app.base, { directory: path.join(listing.directory, listing.folders[0]) })).json();
+  assert.equal(selected.parent, directory);
+  const project = await app.store.createProject({ name: 'Selected', directory: selected.directory });
+  assert.equal(project.directory, await fs.realpath(child));
+  await app.store.setProjectRoot(listing.directory);
+  assert.equal((await app.store.createProject({ name: 'Automatic' })).directory, path.join(directory, 'Automatic'));
+});
+
+test('legacy enabled preference cannot restore developer routes', async t => {
+  const app = await start();
+  t.after(() => stop(app.server, app.bridgeServer));
+  await fs.writeFile(path.join(app.config.dataDir, 'dev-mode.json'), '{"enabled":true}');
+  for (const [method, route] of [['GET', '/dev'], ['PUT', '/dev'], ['POST', '/dev/update'], ['POST', '/dev/previews'], ['DELETE', '/dev/previews']]) {
+    const res = await fetch(app.base + route, { method, headers: { 'content-type': 'application/json' } });
+    assert.equal(res.status, 404);
+  }
+});

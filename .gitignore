@@ -23,7 +23,7 @@ Thumbs.db
 tmp/
 .forge/
 
-# PR previews (developer mode)
+# Legacy preview checkouts
 .previews/
 
 desktop/dist/

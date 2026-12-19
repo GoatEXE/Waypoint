@@ -30,13 +30,28 @@ function AddButton({ onClick, disabledReason }: { onClick: () => void; disabledR
   return <button className="sb-add" title={disabledReason || 'New'} disabled={Boolean(disabledReason)} onClick={onClick}>+</button>;
 }
 
+function Chevron() {
+  return <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" className="project-chevron">
+    <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
+}
+
+const PROJECT_LIMIT = 5;
+
 export function Sidebar() {
   const { state, openModal, loadBoard } = useStore();
   const nav = useNavigate();
   const route = useRoute();
   const activeProj = activeProject(route);
   const [expanded, expand] = useState(true);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const archived = state.projects.filter(p => p.archived);
   const ongoing = state.projects.filter(p => !p.archived);
+  const projectRow = (p: typeof ongoing[number]) => (
+    <button key={p.id} className={'sb-item' + (activeProj === p.id ? ' active' : '')} onClick={() => nav('/projects/' + p.id)}>
+      <span className="sb-name ellipsis">{p.name}</span>
+    </button>
+  );
   const [alerts, setAlerts] = useState(0);
   const attention = alerts + needsYou(state.board).length + state.pods.filter(pod => pendingLearning(pod) > 0).length;
   useEffect(() => {
@@ -77,15 +92,24 @@ export function Sidebar() {
 
         <div className="sb-section">
           <div className="sb-label-row">
-            <button className="sb-label board-link" aria-expanded={expanded} onClick={() => expand(!expanded)}>{expanded ? '⌄' : '›'} PROJECTS</button>
+            <button className="sb-label project-toggle" aria-expanded={expanded} onClick={() => expand(!expanded)}><Chevron /> PROJECTS</button>
             <AddButton onClick={() => openModal('project')} />
           </div>
-          {expanded && <div className="sb-children">
-            {!ongoing.length && <button className="sb-item board-link" onClick={() => openModal('project')}>+ Create project</button>}
-            {ongoing.map(p => <div key={p.id} className={'sb-item' + (activeProj === p.id ? ' active' : '')} onClick={() => nav('/projects/' + p.id)}><span className="sb-name">{p.name}</span></div>)}
-            <div className="sb-item" onClick={() => nav('/projects')}>View all projects</div>
-            <div className="sb-item" onClick={() => nav('/projects/archived')}>Archived <span className="sb-count">{state.projects.length - ongoing.length}</span></div>
-          </div>}
+          <div className="project-list" aria-hidden={!expanded}>
+            <div className="sb-children">
+              {!ongoing.length && <button className="sb-item" onClick={() => openModal('project')}>+ Create project</button>}
+              {ongoing.slice(0, PROJECT_LIMIT).map(projectRow)}
+              {ongoing.length > PROJECT_LIMIT && <button className="sb-item" onClick={() => nav('/projects')}>View all projects</button>}
+              {archived.length > 0 && <>
+                <button className="sb-item" aria-expanded={archiveOpen} onClick={() => setArchiveOpen(!archiveOpen)}>
+                  <Chevron /> Archived <span className="sb-count">{archived.length}</span>
+                </button>
+                <div className="project-list" aria-hidden={!archiveOpen}>
+                  <div className="sb-children">{archived.map(projectRow)}</div>
+                </div>
+              </>}
+            </div>
+          </div>
         </div>
       </div>
 

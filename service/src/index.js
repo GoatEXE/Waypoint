@@ -17,7 +17,6 @@ import { SeatFeedback } from './seatFeedback.js';
 import { Board } from './board.js';
 import { Routines } from './routines.js';
 import { ProjectSync } from './projectSync.js';
-import { DevMode } from './devMode.js';
 import { createBridgeHandler, createHandler } from './routes.js';
 import { ReadCache } from './readCache.js';
 import { listenControl } from './controlChannel.js';
@@ -43,7 +42,6 @@ export async function createApp(env = process.env, { desktop = false, wrapBridge
   const boardroom = new Board({ config, hermes, orgSeats, organization });
   orgSeats.board = boardroom;
   const projectSync = new ProjectSync({ config, hermes, store, logger });
-  const devMode = desktop ? null : new DevMode({ config, logger });
   board.projects = projectSync;
   board.store = store;
   board.github = github;
@@ -54,7 +52,7 @@ export async function createApp(env = process.env, { desktop = false, wrapBridge
 
   const reads = new ReadCache({ logger });
   const routines = new Routines({ config, board, store, orgSeats, hermes, logger });
-  const context = { routines, config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, devMode, logger, reads, desktop };
+  const context = { routines, config, store, organization, users, profileData, hermes, board, pods, github, portal, orgSeats, seatFeedback, boardroom, projectSync, logger, reads, desktop };
   const server = http.createServer(createHandler(context));
   server.on('listening', () => routines.start());
   server.on('close', () => routines.stop());
@@ -63,7 +61,7 @@ export async function createApp(env = process.env, { desktop = false, wrapBridge
 }
 
 export async function main() {
-  const { server, bridgeServer, config, logger, portal, devMode, reads } = await createApp();
+  const { server, bridgeServer, config, logger, portal, reads } = await createApp();
 
   await new Promise((resolve, reject) => {
     bridgeServer.once('error', reject);
@@ -74,7 +72,6 @@ export async function main() {
   logger.info('service_started', { bridge: { host: config.host, port: config.port }, control: { transport: config.control.transport, path: config.control.socketPath }, dryRun: config.dryRun });
   const shutdown = (signal) => {
     logger.info('shutdown_started', { signal });
-    devMode.close();
     reads.stop();
     const close = (s) => new Promise((resolve) => s.close((error) => resolve(error)));
     Promise.all([close(server), close(bridgeServer), portal.close('shutdown').then(() => null, (error) => error)]).then((errors) => {

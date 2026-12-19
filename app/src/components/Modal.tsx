@@ -1,4 +1,3 @@
-import { ProjectForm } from './ProjectDialog';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { activeProject, useRoute } from '../routes';
@@ -48,7 +47,6 @@ export function Modal({ kind }: { kind: FormKind }) {
   const routeProject = activeProject(route);
   const ongoing = state.projects.filter(p => !p.archived);
   const initialScope = ongoing.find(p => p.id === routeProject)?.id || 'none';
-  const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<Form>({ ...BLANK, ...DEFAULTS[kind], ...(kind === 'assignment' ? { scope: initialScope } : {}) });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,9 +101,6 @@ export function Modal({ kind }: { kind: FormKind }) {
     }
   };
 
-  if (creating) return <div className="scrim"><div role="dialog" className="modal" style={{ padding: 22 }}>
-    <ProjectForm cancel={() => setCreating(false)} onCreated={p => { f('scope', p.id); setCreating(false); }} />
-  </div></div>;
   const closeIfIdle = () => { if (!submitting) closeModal(); };
 
   return (
@@ -124,10 +119,9 @@ export function Modal({ kind }: { kind: FormKind }) {
             <Field label={`What should ${ceoName} do?`}>
               <textarea ref={focusRef} className="input" rows={4} value={form.text} onChange={e => f('text', e.target.value)} placeholder="Describe the real work you want to hand off" />
             </Field>
-            <Field label="Project"><select className="input" value={form.scope} onChange={e => e.target.value === 'create' ? setCreating(true) : f('scope', e.target.value)}>
+            <Field label="Project"><select className="input" value={form.scope} onChange={e => f('scope', e.target.value)}>
               <option value="none">Let the CEO suggest a project</option>
               {ongoing.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-              <option value="create">+ Create new project</option>
             </select></Field>
             <Field label="Hiring"><Chips opts={[['ask', 'Ask me before hiring'], ['auto', 'CEO may hire seats']]} value={form.hire} onPick={v => f('hire', v)} /></Field>
           </>}

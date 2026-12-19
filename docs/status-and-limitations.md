@@ -13,7 +13,7 @@ Implemented:
 - **Durable records.** Missions, projects, the organization profile, and task refs are files under the service data folder (`service/runtime/pod/` by default). Tasks, comments, and seats live in the CEO's Hermes home.
 - **Projects** are GitHub repositories, linked to a mission.
 - **GitHub.** A private Waypoint GitHub App. The CEO and seats use `gh` and `git` normally through a shim that fetches a short-lived, single-repository token for any project's repository.
-- **Settings / Models.** Native Codex device-code login, Anthropic OAuth/code login, API-key fallback, model persistence, and provider model dropdowns backed by Hermes' native catalog with curated fallbacks.
+- **Connectors and CEO seat.** Native Codex device-code login, Anthropic OAuth/code login, API-key fallback, model persistence, and provider model dropdowns backed by Hermes' native catalog with curated fallbacks.
 - **Skills page.** Lists the CEO's installed Hermes skills with enable/disable through Hermes' native disabled-skill list. `waypoint-ceo-bridge` and `hermes-agent` are locked on.
 - **Tests.** `npm run check` runs lint, service and app tests with mocked Hermes, and the app build. They make no model calls. The runtime was also exercised against Hermes v0.22.2 on Windows: gateway start/stop, status, skills, board, seat hire, and GitHub credential routing.
 
