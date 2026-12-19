@@ -70,7 +70,7 @@ test('CEO conversation HTTP endpoints expose only the agreed contract', async ()
   } finally { await stop(app.server, app.bridgeServer); }
 });
 
-test('CEO threads list General first, then every board task as a thread by latest activity', async () => {
+test('CEO threads omit empty General and retain prior messages only in settled history', async () => {
   const app = await start();
   try {
     app.board.list = async () => ({ tasks: [
@@ -84,7 +84,12 @@ test('CEO threads list General first, then every board task as a thread by lates
     ] });
     const body = await fetch(`${app.base}/hermes/ceo/threads`).then((r) => r.json());
     assert.equal(body.busyThreadId, 't_aaaaaaaa');
-    assert.deepEqual(body.threads.map((t) => [t.threadId, t.title, t.ref, t.messageCount]), [['general', 'General', null, 4], ['t_aaaaaaaa', 'Older task', 'SUN-1', 2], ['t_bbbbbbbb', 'Newer task', 'SUN-2', 0]]);
+    assert.deepEqual(body.threads.map((t) => [t.threadId, t.title, t.ref, t.messageCount]), [['t_aaaaaaaa', 'Older task', 'SUN-1', 2], ['t_bbbbbbbb', 'Newer task', 'SUN-2', 0], ['general', 'Previous conversations', null, 4]]);
+    assert.equal(body.threads.at(-1).settled, true);
+    app.hermes.listCeoThreads = async () => ({ busyThreadId: null, threads: [{ threadId: 'general', messageCount: 0 }] });
+    app.reads.clear();
+    const empty = await fetch(`${app.base}/hermes/ceo/threads`).then(r => r.json());
+    assert.equal(empty.threads.some(t => t.threadId === 'general'), false);
   } finally { await stop(app.server, app.bridgeServer); }
 });
 test('DELETE /hermes/ceo/threads/:id deletes a task thread', async () => {

@@ -91,10 +91,10 @@ Returns sanitized CEO runtime status: Waypoint's Hermes home, gateway running st
 
 The waypoint-onboarding skill interviews the user and suggests a project and team. Delegation requires approval. Resumed interviews check existing projects and tasks before creating work.
 
-The CEO conversation is split into threads: `general` plus one thread per board task, keyed by the task's board id. Each thread is its own Hermes session. Only one CEO turn runs at a time across all threads.
+CEO conversations include named chats with an optional project and threads keyed by board task ID. Each thread is its own Hermes session. Each conversation can run one turn at a time.
 
-- `GET /hermes/ceo/threads` returns `{ "threads": [...], "busyThreadId" }`, with each thread's `threadId`, `title`, task `ref` and `status`, `messageCount`, `updatedAt`, and `lastText`. `general` comes first, then one thread per non-archived task.
-- `GET /hermes/ceo/conversation?threadId=general` returns `{ threadId, sessionId, messages, live, busyThreadId }`. `live` is present while a turn is running in that thread: `{ startedAt, message, items }`. The user's message is stored with status `sent` when the turn starts, so it survives a page reload. A trailing `sent` message with no running turn (for example after a service restart) is reported as `outcome_unknown`.
+- `GET /hermes/ceo/threads` returns `{ "threads": [...], "busyThreadId" }`, with each thread's `threadId`, `title`, task `ref` and `status`, `messageCount`, `updatedAt`, and `lastText`. The list includes non-archived tasks and saved chats. The legacy `general` thread appears only when it contains messages, as settled history.
+- `GET /hermes/ceo/conversation?threadId=<threadId>` returns `{ threadId, sessionId, messages, live, busyThreadId }`. `live` is present while a turn is running in that thread: `{ startedAt, message, items }`. The user's message is stored with status `sent` when the turn starts, so it survives a page reload. A trailing `sent` message with no running turn (for example after a service restart) is reported as `outcome_unknown`.
 - `POST /hermes/ceo/messages` takes `{ "message": "...", "threadId": "t_<hex>" }` and waits for the turn to finish. The first message in a task thread is prefixed with the task's ref, title, body, status, and assignee.
 
 `messages` contain `user` and `ceo` entries plus one `activity` entry per turn: `{ role: "activity", at, items: [{ kind: "tool"|"action", name, detail, status: "ok"|"error"|"unknown", durationMs? }] }`. Tool items come from the Hermes stream-json `tool_use`/`tool_result` events: the tool name and a redacted, 200-character summary of its main input. Tool output is never stored. Action items record the CEO's Waypoint bridge calls. Hermes stream-json does not emit model reasoning, so threads cannot show it.
@@ -194,7 +194,7 @@ Errors are structured and omit stack traces and secrets:
 
 ### Projects on the board
 
-Hermes receives the local directory as the project folder. The service maps the Waypoint ID to its Hermes slug and mirrors project registrations to seats. Every new assignment needs an ongoing project. General remains a chat label only.
+Hermes receives the local directory as the project folder. The service maps the Waypoint ID to its Hermes slug and mirrors project registrations to seats. Every new assignment needs an ongoing project. A conversation can remain unassigned.
 
 ### Project folder selection
 

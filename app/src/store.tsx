@@ -5,7 +5,7 @@ import { createdBoardTask, ceoLiveUpdated, ceoLoadFailed, ceoLoadStarted, ceoLoa
 import type { LessonPick } from './data';
 import { liveTasks, type Resolved } from './model';
 import { mergeStatus, START_TIMEOUT_MS, startFailureText, errorText } from './runtimeHealth';
-import { paneCeoList, paneTaskView } from './ceoThreads';
+import { paneCeoList, paneTaskView, restoredThread } from './ceoThreads';
 import { applyTheme, readTheme, type Theme } from './theme';
 
 export type PaneTab = 'ceo' | 'tasks' | 'inbox' | 'item';
@@ -38,10 +38,10 @@ const BOARD_POLL_MS = 5000;
 const PERSISTED = ['pane', 'ceoThread', 'dryRunDismissed'] as const;
 
 function cleanPane(saved: Partial<AppState>): AppState['pane'] {
-  const fallback: AppState['pane'] = { open: window.innerWidth >= 1280, tab: 'ceo', item: null, taskView: 'thread', ceoList: false };
+  const fallback: AppState['pane'] = { open: window.innerWidth >= 1280, tab: 'ceo', item: null, taskView: 'thread', ceoList: true };
   const pane = saved.pane && typeof saved.pane === 'object' ? saved.pane : fallback;
   const tab = pane.tab === 'tasks' || pane.tab === 'inbox' ? pane.tab : fallback.tab;
-  return { open: typeof pane.open === 'boolean' ? pane.open : fallback.open, tab, item: null, taskView: paneTaskView(pane.taskView), ceoList: paneCeoList(pane.ceoList) };
+  return { open: typeof pane.open === 'boolean' ? pane.open : fallback.open, tab, item: null, taskView: paneTaskView(pane.taskView), ceoList: pane.ceoList === undefined ? fallback.ceoList : paneCeoList(pane.ceoList) };
 }
 
 function recentRuntime(): AppState['runtime'] {
@@ -52,10 +52,13 @@ function recentRuntime(): AppState['runtime'] {
 function initialState(): AppState {
   let saved: Partial<AppState> = {};
   try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch {   }
+  const ceoThread = restoredThread(saved.ceoThread);
+  const pane = cleanPane(saved);
+  if (!ceoThread) pane.ceoList = true;
   return {
-    pane: cleanPane(saved),
+    pane,
     resolved: {}, picks: {}, seat: '', podStopped: false,
-    ceo: emptyCeoState, ceoThread: typeof saved.ceoThread === 'string' && saved.ceoThread ? saved.ceoThread : 'general', projects: recent(api.projects)?.projects ?? [], pods: recent(api.pods)?.pods ?? [], board: recent(api.tasks)?.tasks ?? [], org: { loaded: false, configured: false, organization: null }, user: { loaded: false, configured: false, user: null }, runtime: recentRuntime(), config: null, dryRunDismissed: saved.dryRunDismissed === true, modal: null, toast: null, theme: readTheme(window.localStorage),
+    ceo: emptyCeoState, ceoThread, projects: recent(api.projects)?.projects ?? [], pods: recent(api.pods)?.pods ?? [], board: recent(api.tasks)?.tasks ?? [], org: { loaded: false, configured: false, organization: null }, user: { loaded: false, configured: false, user: null }, runtime: recentRuntime(), config: null, dryRunDismissed: saved.dryRunDismissed === true, modal: null, toast: null, theme: readTheme(window.localStorage),
   };
 }
 
@@ -161,6 +164,7 @@ function useAppStore() {
     loadCeoConversation: async () => {
       const sendVersion = ceoSendVersionRef.current;
       const thread = ceoThreadRef.current;
+      if (!thread) return;
       set(s => ({ ceo: ceoLoadStarted(s.ceo) }));
       try {
         const conversation = await api.ceoConversation(thread);
@@ -174,18 +178,28 @@ function useAppStore() {
       if (thread === ceoThreadRef.current) return false;
       ceoThreadRef.current = thread;
       const version = ++ceoSendVersionRef.current;
+      if (!thread) {
+        set(s => ({ ceoThread: '', ceo: emptyCeoState, pane: { ...s.pane, ceoList: true } }));
+        return true;
+      }
       set({ ceoThread: thread, ceo: { ...emptyCeoState, ...failedTurns.current.get(thread), loading: true } });
       void api.ceoConversation(thread)
         .then(conversation => set(s => version === ceoSendVersionRef.current && s.ceoThread === thread ? { ceo: ceoLoadSucceeded(s.ceo, conversation) } : {}))
         .catch(err => set(s => version === ceoSendVersionRef.current && s.ceoThread === thread ? { ceo: ceoLoadFailed(s.ceo, errorText(err)) } : {}));
       return true;
     },
-    sendCeoMessage: async (message: string, openPane = false, onTaskCreated?: (ref: string) => void, attachments: CeoAttachment[] = []) => {
+    startCeoChat: async (title: string, message: string, projectId: string | null = null, onTaskCreated?: (ref: string) => void) => {
+      const chat = await api.saveChat(null, { title, projectId });
+      actions.setCeoThread(chat.threadId);
+      actions.setPane({ open: true, tab: 'ceo', ceoList: false });
+      void actions.sendCeoMessage(message, onTaskCreated);
+    },
+    sendCeoMessage: async (message: string, onTaskCreated?: (ref: string) => void, attachments: CeoAttachment[] = []) => {
       const text = cleanCeoMessage(message);
       if (!text && !attachments.length) return { ok: false, error: 'Message is empty' };
-      const thread = openPane ? 'general' : ceoThreadRef.current;
+      const thread = ceoThreadRef.current;
+      if (!thread || thread === 'general') return { ok: false, error: 'Choose a conversation first' };
       if (ceoSendingRef.current.has(thread)) return { ok: false, error: 'A CEO message is already sending' };
-      if (openPane) actions.setCeoThread(thread);
       failedTurns.current.delete(thread);
       ceoSendingRef.current.add(thread);
       ceoSendVersionRef.current += 1;
@@ -206,10 +220,7 @@ function useAppStore() {
           set(s => s.ceoThread === thread && s.ceo.sending ? { ceo: ceoLiveUpdated(s.ceo, conversation) } : {});
         }).catch(() => undefined);
       }, 1500);
-      set(s => ({
-        ceo: ceoSendStarted(s.ceo, text, attachments),
-        ...(openPane ? { pane: { ...s.pane, open: true, tab: 'ceo' as const, ceoList: false } } : {}),
-      }));
+      set(s => ({ ceo: ceoSendStarted(s.ceo, text, attachments) }));
       try {
         const response = await api.sendCeoMessage(text, thread, attachments.map(a => a.id));
         await followCreated();

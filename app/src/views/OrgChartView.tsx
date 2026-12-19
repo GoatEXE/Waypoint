@@ -26,7 +26,7 @@ function SeatCard({ seat }: { seat: OrgSeat }) {
 }
 
 export function OrgChartView() {
-  const { state, setCeoThread, setPane, openModal } = useStore();
+  const { state, setPane, openModal } = useStore();
   const [seats, setSeats] = useState<OrgSeat[] | null>(() => recent(api.orgSeats)?.seats ?? null);
   const [ceo, setCeo] = useState<HermesStatus | null>(() => recent(api.hermesStatus) ?? null);
   const [error, setError] = useState('');
@@ -68,7 +68,7 @@ export function OrgChartView() {
           </div>
           <div className="org-stem" />
           <div className="org-level">
-            <button type="button" className="org-node org-ceo" onClick={() => { setCeoThread('general'); setPane({ open: true, tab: 'ceo', ceoList: false }); }}>
+            <button type="button" className="org-node org-ceo" onClick={() => { setPane({ open: true, tab: 'ceo', ceoList: true }); }}>
               <div className="ceo-mark" />
               <div className="stack" style={{ minWidth: 0, alignItems: 'flex-start' }}>
                 <span className="org-name">{ceoName}</span>

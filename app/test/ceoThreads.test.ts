@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteThreadCopy, isTaskThread, paneCeoList, paneTaskView, talkedTaskThreads, threadAge, threadMeta, visibleTaskThreads } from '../src/ceoThreads.ts';
+import { conversationTitle, restoredThread, deleteThreadCopy, isTaskThread, paneCeoList, paneTaskView, talkedTaskThreads, threadAge, threadGroup, threadUnread, threadMeta, visibleTaskThreads } from '../src/ceoThreads.ts';
 
 const now = Date.parse('2026-10-08T12:00:00Z');
 
@@ -65,4 +65,33 @@ test('deleting a thread says the task stays', () => {
   assert.equal(copy.title, 'Delete the SUN-3 · Fix it thread?');
   assert.match(copy.body, /Ava/);
   assert.match(copy.body, /task itself stays/);
+});
+
+test('conversation groups respect local calendar days, pins and missing dates', () => {
+  const today = new Date(2026, 0, 1, 0, 15);
+  assert.equal(threadGroup(today.toISOString(), false, today), 'Today');
+  assert.equal(threadGroup(new Date(2025, 11, 31, 23).toISOString(), false, today), 'Yesterday');
+  assert.equal(threadGroup(null, false, today), 'Earlier');
+  assert.equal(threadGroup(null, true, today), 'Pinned');
+});
+
+test('manual unread and new replies override previously seen timestamps', () => {
+  const t = { lastRole: 'ceo', updatedAt: '2026-12-18', threadId: 'general', title: 'General', messageCount: 1, ref: null, status: null, lastText: 'Hi' };
+  assert.equal(threadUnread(t, null), true);
+  assert.equal(threadUnread(t, t.updatedAt), false);
+  assert.equal(threadUnread(t, '2026-12-17'), true);
+  assert.equal(threadUnread({ ...t, lastRole: 'user' }, null), false);
+  assert.equal(threadUnread({ ...t, lastRole: 'user' }, 'unread'), true);
+});
+
+test('restore only named chats and task threads, never the old default', () => {
+  assert.equal(restoredThread('general'), '');
+  assert.equal(restoredThread(undefined), '');
+  assert.equal(restoredThread('chat_abc123'), 'chat_abc123');
+  assert.equal(restoredThread('t_abcdef'), 't_abcdef');
+});
+
+test('Ask titles are short and preserve complete Unicode characters', () => {
+  assert.equal(conversationTitle(' Plan  the\n launch '), 'Plan the launch');
+  assert.equal(conversationTitle('🚀'.repeat(70)), '🚀'.repeat(57) + '…');
 });

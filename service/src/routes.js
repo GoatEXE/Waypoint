@@ -333,12 +333,13 @@ async function ceoThreads(board, hermes) {
   const tasks = (await board.list().catch(() => ({ tasks: [] }))).tasks.filter((task) => task.status !== 'archived');
   const taskThreads = tasks.map((task) => {
     const thread = byId.get(task.id);
-    return { working: thread?.working, projectId: task.projectId, threadId: task.id, title: task.title, ref: task.ref, status: task.status, messageCount: thread?.messageCount || 0, updatedAt: thread?.updatedAt || task.createdAt, lastText: thread?.lastText || '' };
+    return { working: thread?.working, lastRole: thread?.lastRole, projectId: task.projectId, threadId: task.id, title: task.title, ref: task.ref, status: task.status, messageCount: thread?.messageCount || 0, updatedAt: thread?.updatedAt || task.createdAt, lastText: thread?.lastText || '' };
   }).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   const known = new Set(tasks.map(task => task.id));
   const saved = threads.filter(t => t.threadId !== 'general' && !known.has(t.threadId))
     .map(t => ({ title: 'Task ' + t.threadId, ref: null, status: null, ...t }));
-  return { busyThreadId, threads: [{ ...general, title: 'General', ref: null, status: null }, ...taskThreads, ...saved] };
+  const history = general?.messageCount ? [{ ...general, title: 'Previous conversations', settled: true, ref: null, status: null }] : [];
+  return { busyThreadId, threads: [...taskThreads, ...saved, ...history] };
 }
 
 async function taskThreadContext(board, threadId) {

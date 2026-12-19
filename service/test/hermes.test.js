@@ -729,6 +729,8 @@ test('CEO home seed installs the onboarding skill and lists it as a Waypoint ski
   await hermes.seedCeoHome();
   const payload = JSON.parse(calls[0].options.input);
   assert.match(payload.onboardingSkill, /^---\nname: waypoint-onboarding\n/);
+  assert.match(payload.onboardingSkill, /Keep the interview, approvals, and follow-up questions in the conversation/);
+  assert.match(payload.onboardingSkill, /Ask for fresh approval/);
   assert.match(payload.onboardingSkill, /Never create, start, or run anything without the user's explicit approval/);
   assert.match(payload.onboardingSkill, /Ask exactly one question per message and put it at the end/);
   assert.match(payload.onboardingSkill, /a single task goes to one seat on the main board; when several pieces of work need the same seat at once, you start a pod for each piece/);

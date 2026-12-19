@@ -12,7 +12,7 @@ Press Ctrl+C or run `npm run stop:ui` in another terminal to stop the preview. R
 
 - A Hermes CEO runs the organization. It runs on Hermes installed on this computer, with its own Hermes home, separate from any Hermes you use yourself. Seats are Hermes profiles in the same install; the user or the CEO hires them.
 - Work is a Hermes kanban board. The gateway dispatcher starts assigned tasks on their seats. Waypoint shows the board, a GitHub-style thread per task, and an inbox of tasks waiting on you.
-- You talk to the CEO directly, in a General thread or a thread per task.
+- Ask starts a named CEO conversation with an optional project. Onboarding starts its own conversation. Each board task also has a dedicated thread.
 - Projects with local folders and optional GitHub repositories are stored by the service and reachable by the CEO through a token-protected bridge.
 - Open Settings → Connectors to sign in to providers or connect GitHub. Under Seats, choose a seat and open Model or Skills to configure it.
 
