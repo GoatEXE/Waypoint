@@ -5,6 +5,7 @@ on:
     paths:
       - service/src/hermes.js
       - service/src/hermesHost.js
+      - service/src/orgSeats.js
       - service/src/waypoint_github.py
       - service/scripts/live-check.mjs
       - .github/workflows/live.yml

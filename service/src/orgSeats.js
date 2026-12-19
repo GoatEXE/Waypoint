@@ -35,15 +35,16 @@ const FILES = { soul: 'SOUL.md', memory: 'memories/MEMORY.md', user: 'memories/U
 const DEFAULT_LIMITS = { soul: TEXT_MAX, memory: 2200, user: 1375, agents: TEXT_MAX };
 
 export const SEAT_PROFILE_SCRIPT = String.raw`
-import json, os, sys
+import json, os, sys, tempfile
+from pathlib import Path
 import hermes_yaml as yaml
 p = json.loads(sys.stdin.read() or '{}')
-home = os.environ['HERMES_HOME'] if p['id'] == 'ceo' else os.path.join(os.environ['HERMES_HOME'], 'profiles', p['id'])
-if not os.path.isdir(home):
+# macOS temp directories can start with /var, an alias for /private/var.
+root = Path(os.environ['HERMES_HOME']).absolute()
+root = root.parent.resolve() / root.name
+home = root if p['id'] == 'ceo' else root / 'profiles' / p['id']
+if not home.is_dir():
     print(json.dumps({'ok': False, 'error': 'not_found'})); sys.exit(0)
-import tempfile
-from pathlib import Path
-home = Path(home).absolute()
 if home.resolve() != home:
     raise ValueError('Invalid profile directory')
 try:
