@@ -9,7 +9,7 @@ import { createControlMiddleware, createSessionStore } from '../server/controlPr
 
 type Seen = { method?: string; url?: string; cookie?: string; body: string };
 
-async function harness({ upstream = true } = {}) {
+async function harness({ upstream = true, preview = false } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'waypoint-proxy-'));
   const channel = resolveControlChannel({ WAYPOINT_CONTROL_DIR: path.join(dir, 'control') });
   const seen: Seen[] = [];
@@ -24,7 +24,7 @@ async function harness({ upstream = true } = {}) {
   });
   if (upstream) await listenControl(control, channel);
   const store = createSessionStore(channel.dir);
-  const middleware = createControlMiddleware({ channel, store });
+  const middleware = createControlMiddleware({ channel, store, env: { WAYPOINT_UI_PREVIEW: String(preview) } });
   const app = http.createServer((req, res) => middleware(req, res, () => { res.writeHead(200); res.end('spa'); }));
   await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${(app.address() as { port: number }).port}`;
@@ -40,6 +40,15 @@ async function signIn(base: string, store: ReturnType<typeof createSessionStore>
   assert.match(cookie, /^waypoint_session=[\w-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=\d+$/);
   return cookie.split(';')[0];
 }
+
+test('web preview opens Connectors after normal session sign-in', async () => {
+  const h = await harness({ preview: true });
+  try {
+    const res = await fetch(h.base + '/__waypoint/session?code=' + h.store.issueBootstrapCode(), { redirect: 'manual' });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/settings/connectors');
+  } finally { await h.close(); }
+});
 
 test('/api without a valid session cookie is rejected before reaching the control pipe', async () => {
   const h = await harness();

@@ -2,6 +2,12 @@
 
 Waypoint is an early foundation for a Hermes-based delegation system. The Electron desktop app in `desktop/` runs the React interface in `app/` and the Node service in `service/`. The browser workflow is still available.
 
+## Preview UI changes
+
+Run `npm run preview:ui` from the repository root to open the web UI at http://127.0.0.1:5174. Vite updates the page as you edit. The dry-run workspace persists in `service/runtime/preview` and uses ports 3082 and 3083 so the desktop app can stay open. Desktop-only controls are unavailable in the browser.
+
+Press Ctrl+C or run `npm run stop:ui` in another terminal to stop the preview. Restart it for service changes. For a production web build, run `npm run build:web`.
+
 ## Current state
 
 - A Hermes CEO runs the organization. It runs on Hermes installed on this computer, with its own Hermes home, separate from any Hermes you use yourself. Seats are Hermes profiles in the same install; the user or the CEO hires them.

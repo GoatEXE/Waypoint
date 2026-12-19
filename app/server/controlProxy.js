@@ -116,7 +116,7 @@ function sendJson(res, status, body) {
 
 const sessionCookie = (token) => `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL_MS / 1000}`;
 
-function handleBootstrap(req, res, store) {
+function handleBootstrap(req, res, store, preview) {
   const code = new URL(req.url, 'http://waypoint.local').searchParams.get('code');
   const token = req.method === 'GET' ? store.redeem(code) : null;
   if (!token) {
@@ -124,7 +124,7 @@ function handleBootstrap(req, res, store) {
     res.end('This Waypoint sign-in link is invalid, expired, or already used. Run `npm run open` in app/ on this computer to get a new one, or open /__waypoint/pair in this browser.\n');
     return;
   }
-  res.writeHead(303, { location: '/', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'set-cookie': sessionCookie(token) });
+  res.writeHead(303, { location: preview ? '/settings/connectors' : '/', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'set-cookie': sessionCookie(token) });
   res.end();
 }
 
@@ -189,7 +189,7 @@ export function createControlMiddleware({ env = process.env, channel = resolveCo
   return function waypointControl(req, res, next) {
     const url = req.url || '/';
     const pathname = url.split('?')[0];
-    if (pathname === BOOTSTRAP_PATH) return handleBootstrap(req, res, store);
+    if (pathname === BOOTSTRAP_PATH) return handleBootstrap(req, res, store, env.WAYPOINT_UI_PREVIEW === 'true');
     if (pathname === PAIR_PATH || pathname === `${PAIR_PATH}/status`) {
       if (req.method !== 'GET') return sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'GET only' } });
       return pathname === PAIR_PATH ? handlePairStart(req, res, store) : handlePairStatus(req, res, store);
