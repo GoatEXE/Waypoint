@@ -1,5 +1,6 @@
-import { MarkGithubIcon } from '@primer/octicons-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeftIcon, MarkGithubIcon } from '@primer/octicons-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, type HermesLogin, type HermesStatus } from '../api';
 import { ProviderMark } from '../components/ProviderMark';
 import { OnDot, WorkspaceHead } from '../components/ui';
@@ -38,9 +39,29 @@ export function ConnectorsView() {
   const [status, setStatus] = useState<HermesStatus | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
-  const [activeGroupId, setActiveGroupId] = useState<ProviderGroupId>('openai');
-  const [showGithub, setShowGithub] = useState(() => new URLSearchParams(window.location.search).get('connector') === 'github');
-  const [category, setCategory] = useState<'all' | 'ai' | 'code'>('all');
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const connector = params.get('connector');
+  const showGithub = connector === 'github';
+  const filter = params.get('category');
+  const category = filter === 'ai' || filter === 'code' ? filter : 'all';
+  const setCategory = (next: 'all' | 'ai' | 'code') => setParams(next === 'all' ? {} : { category: next }, { replace: true });
+  const listUrl = category === 'all' ? '/settings/connectors' : '/settings/connectors?category=' + category;
+  const page = useRef<HTMLDivElement>(null);
+  const lastRow = useRef<{ id: string; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const scroll = page.current?.closest('main');
+    if (!scroll) return;
+    if (connector) {
+      scroll.scrollTop = 0;
+      page.current?.querySelector('h1')?.focus({ preventScroll: true });
+    } else if (lastRow.current) {
+      scroll.scrollTop = lastRow.current.top;
+      page.current?.querySelector<HTMLAnchorElement>('[data-connector="' + lastRow.current.id + '"]')?.focus({ preventScroll: true });
+    }
+  }, [connector]);
+
   const github = useGitHubStatus();
   const githubState = githubReadiness(github.status);
   const [methodByGroup, setMethodByGroup] = useState<Record<ProviderGroupId, Method>>({ openai: 'subscription', anthropic: 'subscription' });
@@ -50,7 +71,7 @@ export function ConnectorsView() {
   const statusRequest = useRef(0);
   const freshAuthProbeStarted = useRef(false);
 
-  const activeGroup = PROVIDER_GROUPS.find(group => group.id === activeGroupId) || PROVIDER_GROUPS[0];
+  const activeGroup = PROVIDER_GROUPS.find(group => group.id === connector) || PROVIDER_GROUPS[0];
   const activeMethodId = methodByGroup[activeGroup.id];
   const activeMethod = activeGroup.methods.find(method => method.id === activeMethodId) || activeGroup.methods[0];
   const runtimeRunning = Boolean(status?.runtime.running);
@@ -153,51 +174,54 @@ export function ConnectorsView() {
     }, { freshAuth: true });
   };
 
-  return (
-    <div className="page catalog">
-      <WorkspaceHead title="Connectors" lede="Provider accounts and GitHub access for Waypoint." />
-      {error && <div className="card" role="alert" style={{ padding: 12, borderColor: 'var(--border-6)', color: 'var(--text)' }}>{error}</div>}
+  const repoCount = githubRepos(github.status).length;
+  const connectors = [
+    ...rows.map(({ group, readiness }) => ({
+      id: group.id, name: group.name, description: group.methods.map(method => method.label).join(' · '), readiness,
+    })),
+    {
+      id: 'github' as const, name: 'GitHub', readiness: githubState,
+      description: 'GitHub App · ' + (repoCount ? repoCount + ' repos' : 'Repository access'),
+    },
+  ].filter(({ id }) => category === 'all' || category === (id === 'github' ? 'code' : 'ai'));
 
-      <div className="catalog-toolbar">
-        <div className="catalog-filters" aria-label="Connector filters">
-          <button aria-pressed={category === 'all'} onClick={() => setCategory('all')}>All <span>{rows.length + 1}</span></button>
-          <button aria-pressed={category === 'ai'} onClick={() => { setCategory('ai'); setShowGithub(false); }}>AI providers <span>{rows.length}</span></button>
-          <button aria-pressed={category === 'code'} onClick={() => { setCategory('code'); setShowGithub(true); }}>Code hosting <span>1</span></button>
-        </div>
-        {attentionCount > 0 && category === 'all' && <span className="catalog-state">Needs attention ({attentionCount})</span>}
-        <button className="btn btn-ghost sm catalog-refresh" disabled={busy === 'refresh'} onClick={() => act('refresh', () => github.reload(true), { freshAuth: true })}>{busy === 'refresh' ? 'Refreshing…' : 'Refresh'}</button>
+  const pending = login && <section className="provider-login-panel" aria-label="Pending sign-in">
+    <div className="kind">SIGN IN · {providerLabel(login.provider)}</div>
+    <div style={{ fontSize: 13 }}>{login.state === 'failed' ? (login.message || 'Sign-in failed. Try again.') : login.state === 'cancelled' ? (login.message || 'Sign-in cancelled.') : login.message}</div>
+    {shouldShowLoginPromptMaterial(login) && login.authUrl && <a className="btn btn-primary" style={{ alignSelf: 'flex-start' }} href={login.authUrl} target="_blank" rel="noreferrer" title={login.authUrl}>Open {providerLabel(login.provider)} sign-in ↗</a>}
+    {shouldShowLoginPromptMaterial(login) && login.userCode && <div style={{ font: '600 22px var(--mono)', letterSpacing: '.08em' }}>{login.userCode}</div>}
+    {login.requiresCode && login.state === 'pending' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><input type="password" autoComplete="off" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submitCode(); }} style={{ ...inputStyle, flex: '1 1 220px' }} placeholder="Paste authorization code" /><button className="btn btn-primary" disabled={busy === 'code' || !code.trim()} onClick={submitCode}>Submit code</button></div>}
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      {isActiveLogin(login) && <button className="btn btn-ghost" disabled={busy === 'check'} onClick={() => act('check', async () => checkLoginStatus(login), { freshAuth: true })}>Check status</button>}
+      {login.state === 'pending' && <button className="btn btn-ghost" disabled={busy === 'cancel'} onClick={() => act('cancel', async () => applyLoginUpdate(await api.cancelLogin(login.provider, login.id)), { freshAuth: true })}>Cancel</button>}
+      {(login.state === 'failed' || login.state === 'cancelled') && <button className="btn btn-primary" disabled={!!busy || !runtimeRunning} onClick={() => startLoginForProvider(login.provider)}>Try again</button>}
+    </div>
+  </section>;
+  const loginHere = login && !showGithub && activeGroup.methods.some(method => method.provider === login.provider);
+  const alert = error && <div className="card form-error" role="alert" style={{ padding: 12 }}>{error}</div>;
+  if (connector && !showGithub && connector !== activeGroup.id) return (
+    <div className="page catalog" ref={page}>
+      <Link className="catalog-back" to={listUrl} replace><ChevronLeftIcon /> Back to connectors</Link>
+      <h1 className="h1" tabIndex={-1}>Connector not found</h1>
+    </div>
+  );
+  if (connector) return (
+    <div className="page catalog connector-page" ref={page}>
+      <button className="catalog-back" onClick={() => location.state?.fromConnectors ? navigate(-1) : navigate(listUrl, { replace: true })}>
+        <ChevronLeftIcon /> Back to connectors
+      </button>
+      <div className="catalog-heading">
+        <ConnectorMark id={showGithub ? 'github' : activeGroup.id} />
+        <h1 className="h1" tabIndex={-1}>{showGithub ? 'GitHub' : activeGroup.name}</h1>
       </div>
-
-      <div className="catalog-layout">
-        <section className="catalog-list" aria-label="Provider connection list">
-          {category !== 'code' && rows.map(row => {
-            const selected = !showGithub && row.group.id === activeGroupId;
-            return (
-              <button key={row.group.id} className="catalog-row" aria-pressed={selected} onClick={() => { setActiveGroupId(row.group.id); setShowGithub(false); }}>
-                <ConnectorMark id={row.group.id} />
-                <span className="catalog-copy"><strong>{row.group.name}</strong><small>{row.group.methods.map(method => method.label).join(' · ')}</small></span>
-                <span className="catalog-state"><OnDot on={row.readiness.on} />{row.readiness.label}</span>
-              </button>
-            );
-          })}
-          {category !== 'ai' && (
-            <button className="catalog-row" aria-pressed={showGithub} onClick={() => setShowGithub(true)}>
-              <ConnectorMark id="github" />
-              <span className="catalog-copy"><strong>GitHub</strong><small>GitHub App{githubRepos(github.status).length ? ` · ${githubRepos(github.status).length} repos` : ' · Repository access'}</small></span>
-              <span className="catalog-state"><OnDot on={githubState.on} />{githubState.label}</span>
-            </button>
-          )}
+      {alert}
+      {showGithub ? (
+        <section className="card catalog-detail" aria-label="GitHub setup">
+          <p>Choose which repositories seats can access. Waypoint uses short-lived GitHub App credentials.</p>
+          <GitHubSetup status={github.status} setStatus={github.setStatus} reload={() => void github.reload(true)} loadError={github.error} />
         </section>
-
-        {showGithub ? (
-          <aside className="card catalog-detail" aria-label="GitHub setup">
-            <div className="catalog-heading"><ConnectorMark id="github" /><h2>GitHub</h2></div>
-            <p>Choose which repositories seats can access. Waypoint uses short-lived GitHub App credentials.</p>
-            <GitHubSetup status={github.status} setStatus={github.setStatus} reload={() => void github.reload(true)} loadError={github.error} />
-          </aside>
-        ) : (
-        <aside className="card catalog-detail" aria-label={`${activeGroup.name} setup`}>
-          <div className="catalog-heading"><ConnectorMark id={activeGroup.id} /><h2>{activeGroup.name}</h2></div>
+      ) : (
+        <section className="card catalog-detail" aria-label={`${activeGroup.name} setup`}>
           <div className="segmented" aria-label="Connection method">
             {activeGroup.methods.map(method => <button key={method.id} aria-pressed={activeMethod.id === method.id} className={activeMethod.id === method.id ? 'on' : ''} onClick={() => setMethodByGroup(current => ({ ...current, [activeGroup.id]: method.id }))}>{method.label}</button>)}
           </div>
@@ -229,22 +253,41 @@ export function ConnectorsView() {
               </>
             )}
           </div>
-        </aside>
-        )}
+        </section>
+      )}
+      {loginHere && pending}
+    </div>
+  );
+
+  return (
+    <div className="page catalog" ref={page}>
+      <WorkspaceHead title="Connectors" lede="Provider accounts and GitHub access for Waypoint." />
+      {alert}
+
+      <div className="catalog-toolbar">
+        <div className="catalog-filters" aria-label="Connector filters">
+          <button aria-pressed={category === 'all'} onClick={() => setCategory('all')}>All <span>{rows.length + 1}</span></button>
+          <button aria-pressed={category === 'ai'} onClick={() => setCategory('ai')}>AI providers <span>{rows.length}</span></button>
+          <button aria-pressed={category === 'code'} onClick={() => setCategory('code')}>Code hosting <span>1</span></button>
+        </div>
+        {attentionCount > 0 && category === 'all' && <span className="catalog-state">Needs attention ({attentionCount})</span>}
+        <button className="btn btn-ghost sm catalog-refresh" disabled={busy === 'refresh'} onClick={() => act('refresh', () => github.reload(true), { freshAuth: true })}>{busy === 'refresh' ? 'Refreshing…' : 'Refresh'}</button>
       </div>
 
-      {login && <section className="provider-login-panel" aria-label="Pending sign-in">
-        <div className="kind">SIGN IN · {providerLabel(login.provider)}</div>
-        <div style={{ fontSize: 13 }}>{login.state === 'failed' ? (login.message || 'Sign-in failed. Try again.') : login.state === 'cancelled' ? (login.message || 'Sign-in cancelled.') : login.message}</div>
-        {shouldShowLoginPromptMaterial(login) && login.authUrl && <a className="btn btn-primary" style={{ alignSelf: 'flex-start' }} href={login.authUrl} target="_blank" rel="noreferrer" title={login.authUrl}>Open {providerLabel(login.provider)} sign-in ↗</a>}
-        {shouldShowLoginPromptMaterial(login) && login.userCode && <div style={{ font: '600 22px var(--mono)', letterSpacing: '.08em' }}>{login.userCode}</div>}
-        {login.requiresCode && login.state === 'pending' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><input type="password" autoComplete="off" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submitCode(); }} style={{ ...inputStyle, flex: '1 1 220px' }} placeholder="Paste authorization code" /><button className="btn btn-primary" disabled={busy === 'code' || !code.trim()} onClick={submitCode}>Submit code</button></div>}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {isActiveLogin(login) && <button className="btn btn-ghost" disabled={busy === 'check'} onClick={() => act('check', async () => checkLoginStatus(login), { freshAuth: true })}>Check status</button>}
-          {login.state === 'pending' && <button className="btn btn-ghost" disabled={busy === 'cancel'} onClick={() => act('cancel', async () => applyLoginUpdate(await api.cancelLogin(login.provider, login.id)), { freshAuth: true })}>Cancel</button>}
-          {(login.state === 'failed' || login.state === 'cancelled') && <button className="btn btn-primary" disabled={!!busy || !runtimeRunning} onClick={() => startLoginForProvider(login.provider)}>Try again</button>}
-        </div>
-      </section>}
+      <section className="catalog-list" aria-label="Provider connection list">
+        {connectors.map(({ id, name, description, readiness }) => (
+          <div className="catalog-row" key={id}>
+            <ConnectorMark id={id} />
+            <span className="catalog-copy"><strong>{name}</strong><small>{description}</small></span>
+            <span className="catalog-state"><OnDot on={readiness.on} />{readiness.label}</span>
+            <Link className="btn btn-ghost sm" aria-label={'Manage ' + name} data-connector={id}
+              to={listUrl + (category === 'all' ? '?' : '&') + 'connector=' + id} state={{ fromConnectors: true }}
+              onClick={event => { lastRow.current = { id, top: event.currentTarget.closest('main')?.scrollTop ?? 0 }; }}>
+              Manage
+            </Link>
+          </div>
+        ))}
+      </section>
     </div>
   );
 }

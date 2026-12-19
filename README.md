@@ -2,13 +2,19 @@
 
 Waypoint is an early foundation for a Hermes-based delegation system. The Electron desktop app in `desktop/` runs the React interface in `app/` and the Node service in `service/`. The browser workflow is still available.
 
+## Preview UI changes
+
+Run `npm run preview:ui` from the repository root to open the web UI at http://127.0.0.1:5174. Vite updates the page as you edit. The dry-run workspace persists in `service/runtime/preview` and uses ports 3082 and 3083 so the desktop app can stay open. Desktop-only controls are unavailable in the browser.
+
+Press Ctrl+C or run `npm run stop:ui` in another terminal to stop the preview. Restart it for service changes. For a production web build, run `npm run build:web`.
+
 ## Current state
 
 - A Hermes CEO runs the organization. It runs on Hermes installed on this computer, with its own Hermes home, separate from any Hermes you use yourself. Seats are Hermes profiles in the same install; the user or the CEO hires them.
 - Work is a Hermes kanban board. The gateway dispatcher starts assigned tasks on their seats. Waypoint shows the board, a GitHub-style thread per task, and an inbox of tasks waiting on you.
-- You talk to the CEO directly, in a General thread or a thread per task.
+- Ask starts a named CEO conversation with an optional project. Onboarding starts its own conversation. Each board task also has a dedicated thread.
 - Projects with local folders and optional GitHub repositories are stored by the service and reachable by the CEO through a token-protected bridge.
-- Connectors handles provider sign-in and the CEO seat controls model selection; the Skills page enables or disables CEO skills.
+- Open Settings → Connectors to sign in to providers or connect GitHub. Under Seats, choose a seat and open Model or Skills to configure it.
 
 Current limits (details in `docs/status-and-limitations.md`):
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { SeatSection } from '../routes';
 import { useNavigate } from 'react-router-dom';
 import { api, type HermesModelCatalog, type HermesModelOption, type HermesModelProviderCatalog, type HermesStatus } from '../api';
 import { RECOMMENDED_MODELS, connectedProviders } from '../providerConfig';
@@ -54,7 +55,7 @@ function CeoName({ saved }: { saved: string }) {
   </div>;
 }
 
-export function CeoSettings() {
+export function CeoSettings({ section }: { section: SeatSection }) {
   const nav = useNavigate();
   const { state: appState } = useStore();
   const [status, setStatus] = useState<HermesStatus | null>(null);
@@ -143,55 +144,59 @@ export function CeoSettings() {
   };
 
   return (
-    <>
+    <div hidden={section !== 'overview' && section !== 'model'}>
       {error && <div className="card" role="alert" style={{ padding: 12, borderColor: 'var(--border-6)', color: 'var(--text)' }}>{error}</div>}
 
       <section className="card stack" style={{ padding: 16, gap: 14 }} aria-label="CEO">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={providerIconStyle}>CEO</div>
-          <h2 style={{ ...cardTitleStyle, flex: 1, minWidth: 0 }} className="ellipsis">{ceoName}</h2>
-          {runtimeSummary.canStart && <StartCeoButton className="btn btn-primary" />}
-          {status?.runtime.running && <HermesPortalLink target="ceo" label="Open Hermes console" />}
+        <div style={{ display: section === 'overview' ? 'grid' : 'none', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div style={providerIconStyle}>CEO</div>
+            <h2 style={{ ...cardTitleStyle, flex: 1, minWidth: 0 }} className="ellipsis">{ceoName}</h2>
+            {runtimeSummary.canStart && <StartCeoButton className="btn btn-primary" />}
+            {status?.runtime.running && <HermesPortalLink target="ceo" label="Open Hermes console" />}
+          </div>
+          <CeoName key={ceoName} saved={ceoName} />
+          {appState.runtime.startError && <div role="alert" className="form-error">{appState.runtime.startError}</div>}
         </div>
-        <CeoName key={ceoName} saved={ceoName} />
-        {appState.runtime.startError && <div role="alert" className="form-error">{appState.runtime.startError}</div>}
-        {status && !providers.length ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>No provider is connected.</span>
-            <button className="btn btn-ghost" onClick={() => nav('/connectors')}>Open Connectors</button>
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 10 }}>
-            <label className="stack" style={labelStyle}>Provider
-              <select value={model.provider} onChange={e => switchProvider(e.target.value as Provider)} style={inputStyle} disabled={busy === 'model'}>{providers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-            </label>
-            <label className="stack" style={labelStyle}>Model
-              <select value={modelSelectValue} onChange={e => { markModelDirty(); if (e.target.value !== CUSTOM) { setCustomMode(false); setModel(m => ({ ...m, default: e.target.value })); } else { setCustomMode(true); setAdvanced(true); } }} style={inputStyle} disabled={busy === 'model' || (catalogLoading && !listedModels.length)}>
-                {showCurrentOption && <option value={model.default}>{model.default}</option>}
-                {visibleModels.map(m => <option key={m.id} value={m.id}>{optionLabel(m, model.provider)}</option>)}
-                <option value={CUSTOM}>Custom model…</option>
-              </select>
-            </label>
-            {advanced && <label className="stack" style={labelStyle}>Custom model
-              <input value={model.default} onChange={e => { markModelDirty(); setModel(m => ({ ...m, default: e.target.value })); }} style={inputStyle} placeholder="provider model id" disabled={busy === 'model'} />
-            </label>}
-            {advanced && <label className="stack" style={labelStyle}>API mode
-              <input value={model.api_mode} onChange={e => { markModelDirty(); setModel(m => ({ ...m, api_mode: e.target.value })); }} style={inputStyle} placeholder="optional" disabled={busy === 'model'} />
-            </label>}
-            {advanced && <label className="stack" style={labelStyle}>Base URL
-              <input value={model.base_url} onChange={e => { markModelDirty(); setModel(m => ({ ...m, base_url: e.target.value })); }} style={inputStyle} placeholder="optional" disabled={busy === 'model'} />
-            </label>}
-          </div>
-        )}
-        {(!status || providers.length > 0) && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn btn-primary" disabled={!!busy || !modelChanged} onClick={saveModelSettings}>{busy === 'model' ? 'Saving…' : 'Save'}</button>
-          <button className="btn btn-ghost" disabled={!listedModels.length} onClick={() => setShowAllModels(v => !v)}>{showAllModels ? 'Recommended models' : 'All models'}</button>
-          <button className="btn btn-ghost" onClick={() => setAdvanced(v => !v)}>{advanced ? 'Hide advanced' : 'Advanced'}</button>
-          {advanced && <button className="btn btn-ghost" disabled={catalogLoading} onClick={() => loadCatalog({ refresh: true })}>Refresh models</button>}
-          {catalogError && <span role="alert" style={{ fontSize: 12, color: 'var(--text)' }}>{catalogError}</span>}
-        </div>}
+        {section === 'model' && <>
+          {status && !providers.length ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>No provider is connected.</span>
+              <button className="btn btn-ghost" onClick={() => nav('/settings/connectors')}>Open Connectors</button>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 10 }}>
+              <label className="stack" style={labelStyle}>Provider
+                <select value={model.provider} onChange={e => switchProvider(e.target.value as Provider)} style={inputStyle} disabled={busy === 'model'}>{providers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+              </label>
+              <label className="stack" style={labelStyle}>Model
+                <select value={modelSelectValue} onChange={e => { markModelDirty(); if (e.target.value !== CUSTOM) { setCustomMode(false); setModel(m => ({ ...m, default: e.target.value })); } else { setCustomMode(true); setAdvanced(true); } }} style={inputStyle} disabled={busy === 'model' || (catalogLoading && !listedModels.length)}>
+                  {showCurrentOption && <option value={model.default}>{model.default}</option>}
+                  {visibleModels.map(m => <option key={m.id} value={m.id}>{optionLabel(m, model.provider)}</option>)}
+                  <option value={CUSTOM}>Custom model…</option>
+                </select>
+              </label>
+              {advanced && <label className="stack" style={labelStyle}>Custom model
+                <input value={model.default} onChange={e => { markModelDirty(); setModel(m => ({ ...m, default: e.target.value })); }} style={inputStyle} placeholder="provider model id" disabled={busy === 'model'} />
+              </label>}
+              {advanced && <label className="stack" style={labelStyle}>API mode
+                <input value={model.api_mode} onChange={e => { markModelDirty(); setModel(m => ({ ...m, api_mode: e.target.value })); }} style={inputStyle} placeholder="optional" disabled={busy === 'model'} />
+              </label>}
+              {advanced && <label className="stack" style={labelStyle}>Base URL
+                <input value={model.base_url} onChange={e => { markModelDirty(); setModel(m => ({ ...m, base_url: e.target.value })); }} style={inputStyle} placeholder="optional" disabled={busy === 'model'} />
+              </label>}
+            </div>
+          )}
+          {(!status || providers.length > 0) && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn btn-primary" disabled={!!busy || !modelChanged} onClick={saveModelSettings}>{busy === 'model' ? 'Saving…' : 'Save'}</button>
+            <button className="btn btn-ghost" disabled={!listedModels.length} onClick={() => setShowAllModels(v => !v)}>{showAllModels ? 'Recommended models' : 'All models'}</button>
+            <button className="btn btn-ghost" onClick={() => setAdvanced(v => !v)}>{advanced ? 'Hide advanced' : 'Advanced'}</button>
+            {advanced && <button className="btn btn-ghost" disabled={catalogLoading} onClick={() => loadCatalog({ refresh: true })}>Refresh models</button>}
+            {catalogError && <span role="alert" style={{ fontSize: 12, color: 'var(--text)' }}>{catalogError}</span>}
+          </div>}
+        </>}
       </section>
-    </>
+    </div>
   );
 }
 

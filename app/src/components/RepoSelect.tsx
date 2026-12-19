@@ -16,7 +16,7 @@ export function RepoSelect({ value, onChange, github, disabled }: { value: strin
     return (
       <>
         <select className="input" disabled value={value}><option value={value}>{value || 'GitHub is not connected'}</option></select>
-        <span className="field-hint">Projects need a GitHub repository. <button type="button" className="link-btn" onClick={() => { closeModal(); nav('/connectors'); }}>Connect GitHub →</button></span>
+        <span className="field-hint">Projects need a GitHub repository. <button type="button" className="link-btn" onClick={() => { closeModal(); nav('/settings/connectors'); }}>Connect GitHub →</button></span>
       </>
     );
   }

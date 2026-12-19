@@ -123,13 +123,18 @@ export class OrgStore {
     });
   }
   async #projectFields(input, current, projects) {
-    const extra = Object.keys(input).filter((key) => !['name', 'purpose', 'directory', 'repo', 'archived'].includes(key));
+    const extra = Object.keys(input).filter((key) => !['name', 'purpose', 'directory', 'repo', 'archived', 'appearance'].includes(key));
     if (extra.length) throw badRequest('unsupported project fields', { fields: extra.slice(0, 10).map((key) => key.slice(0, 64)) });
     const has = (key) => Object.hasOwn(input, key);
     const name = has('name') ? projectName(input.name) : current?.name;
     if (!name) throw badRequest('project name is required');
     if (projects.some((project) => project.id !== current?.id && project.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw conflict('a project with this name already exists', { name });
     if (has('archived') && typeof input.archived !== 'boolean') throw badRequest('Invalid archive state');
+    const appearance = has('appearance') ? input.appearance : current?.appearance;
+    if (appearance != null && (typeof appearance !== 'string' || appearance.length > 16384 ||
+      !/^(?:#[a-fA-F0-9]{6}|data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+={0,2})$/.test(appearance))) {
+      throw badRequest('Invalid project appearance');
+    }
     let directory = current?.directory;
     if (!directory) {
       if (input.directory) {
@@ -150,7 +155,7 @@ export class OrgStore {
     const git = Boolean(await fs.stat(path.join(directory, '.git')).catch(() => null));
     const purpose = has('purpose') ? optionalText(input.purpose, 'purpose', 2000) : current?.purpose || '';
     const repo = has('repo') ? (input.repo ? normalizeRepo(input.repo) : null) : current?.repo ?? null;
-    return { name, purpose, directory, git, repo, archived: input.archived ?? current?.archived ?? false };
+    return { name, purpose, directory, git, repo, ...(appearance !== undefined && { appearance }), archived: input.archived ?? current?.archived ?? false };
   }
   async projectGithubRepos() {
     return [...new Set((await this.readProjects()).filter((project) => project.repo).map((project) => project.repo))];

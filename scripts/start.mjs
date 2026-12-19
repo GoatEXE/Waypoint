@@ -1,11 +1,36 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, watchFile, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const appDir = path.join(root, 'app');
 const serviceDir = path.join(root, 'service');
+const preview = process.argv.includes('--preview');
+const previewDir = path.join(serviceDir, 'runtime', 'preview');
+const stopSignal = path.join(previewDir, 'stop');
+if (preview) {
+  mkdirSync(previewDir, { recursive: true });
+  if (process.argv.includes('--stop')) {
+    writeFileSync(stopSignal, String(Date.now()));
+    process.exit(0);
+  }
+  const data = path.join(previewDir, 'data');
+  mkdirSync(data, { recursive: true });
+  for (const [file, value] of [
+    ['organization.json', { name: 'Preview Studio', key: 'DEMO', ceoName: 'Cass' }],
+    ['user.json', { name: 'Preview', about: '' }],
+  ]) {
+    const target = path.join(data, file);
+    if (!existsSync(target)) writeFileSync(target, JSON.stringify(value), { flag: 'wx' });
+  }
+  Object.assign(process.env, {
+    DATA_DIR: data, WAYPOINT_CONTROL_DIR: path.join(previewDir, 'control'), WAYPOINT_CONTROL_SOCKET: '',
+    WAYPOINT_HERMES_HOME: path.join(previewDir, 'hermes-home'), HERMES_AUTO_START: 'false',
+    DRY_RUN: 'true', HOST: '127.0.0.1', PORT: '3082', HERMES_PORTAL_PORT: '3083',
+    WAYPOINT_APP_URL: 'http://127.0.0.1:5174', WAYPOINT_UI_PREVIEW: 'true',
+  });
+}
 const appUrl = (process.env.WAYPOINT_APP_URL || 'http://127.0.0.1:5173').replace(/\/+$/, '');
 const openBrowser = !process.argv.includes('--no-open');
 const children = new Set();
@@ -67,7 +92,7 @@ async function waitFor(check, timeoutMs) {
 
 async function startAll() {
   let serviceReady = false;
-  run('service', ['--env-file-if-exists=.env', 'src/index.js'], serviceDir, (line) => {
+  run('service', preview ? ['src/index.js'] : ['--env-file-if-exists=.env', 'src/index.js'], serviceDir, (line) => {
     if (line.includes('"service_started"')) serviceReady = true;
   });
   if (!await waitFor(() => serviceReady, 30000)) {
@@ -92,6 +117,9 @@ for (const dir of [appDir]) {
 
 process.on('SIGINT', () => stop(0));
 process.on('SIGTERM', () => stop(0));
+if (preview) watchFile(stopSignal, { interval: 250 }, (now, before) => {
+  if (now.mtimeMs > before.mtimeMs) stop();
+});
 
 if (await startAll()) {
   console.log(`[waypoint] Ready at ${appUrl}. Press Ctrl+C to stop.`);

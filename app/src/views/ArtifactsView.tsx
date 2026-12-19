@@ -53,7 +53,7 @@ export function ArtifactsView() {
   }, [revision]);
   const projects = new Map(items.map(i => [i.projectId || 'none', state.projects.find(p => p.id === i.projectId)?.name || (i.projectId ? 'Removed project · ' + i.projectId.slice(-6) : 'No project')]));
   return <div className="page outputs" style={{ maxWidth: 1040, gap: 20 }}>
-    <WorkspaceHead title="Artifacts" lede="Files and reports from your seats." />
+    <WorkspaceHead title="Artifacts" />
     {selected ? <Preview key={selected.id} item={selected} close={() => select(null)} /> : <>
       <div className="output-tools">
         <input type="search" aria-label="Search artifacts" placeholder="Search files, seats and tasks" value={query} onChange={e => setQuery(e.target.value)} />

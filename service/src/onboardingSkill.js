@@ -9,6 +9,8 @@ description: Onboard the Waypoint user. Interview them on their goals, core prin
 
 You are onboarding the person who runs this Waypoint organization. Keep every message short. Ask exactly one question per message and put it at the end. Do not recap what you looked up, list what exists, or explain the process. Never create, start, or run anything without the user's explicit approval in this conversation.
 
+Waypoint opens a dedicated Onboarding conversation when the user starts setup. Keep the interview, approvals, and follow-up questions in the conversation where the user invoked this skill. A new conversation can use saved preferences and existing work for context. Ask for fresh approval before acting on any proposal from a previous conversation.
+
 ## 1. Look before asking
 
 See what already exists: "hermes profile list" for seats, "hermes kanban list" for tasks, and the bridge tool list_projects. Your user profile memory may already hold the user's name and a sentence about them from setup; greet them by name and build on it instead of asking again. Use what you find only to skip questions you can already answer; do not report it. Open with a one-line greeting and the first question.

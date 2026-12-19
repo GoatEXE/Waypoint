@@ -45,6 +45,7 @@ export interface HermesSkill {
   locked: boolean;
   waypoint?: boolean;
 }
+export interface SkillBudget { metadataChars: number; characterLimit: number }
 export interface HermesSkillInventory {
   available: boolean;
   runtime: { state: string; running: boolean };
@@ -212,7 +213,9 @@ export const api = {
   submitLoginCode: (provider: string, id: string, code: string) => json<HermesLogin>(`/hermes/providers/${encodeURIComponent(provider)}/login/${encodeURIComponent(id)}/code`, { method: 'POST', body: JSON.stringify({ code }) }),
   cancelLogin: (provider: string, id: string) => json<HermesLogin>(`/hermes/providers/${encodeURIComponent(provider)}/login/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({}) }),
   hermesSkills: (seat = 'ceo') => json<HermesSkillInventory>('/hermes/skills' + skillQuery(seat)),
-  hermesSkill: (name: string, seat = 'ceo') => json<{ skill: (HermesSkill & { instructions?: string | null }) | null; message?: string }>(`/hermes/skills/${encodeURIComponent(name)}${skillQuery(seat)}`),
+  hermesSkill: (name: string, seat = 'ceo') => json<{ skill: (HermesSkill & SkillBudget & { instructions?: string | null; editable?: boolean }) | null; message?: string }>(`/hermes/skills/${encodeURIComponent(name)}${skillQuery(seat)}`),
+  updateSkillInstructions: (name: string, seat: string, previous: string, instructions: string) =>
+    json<{ skill: HermesSkill & SkillBudget & { instructions: string; editable: boolean } }>(`/hermes/skills/${encodeURIComponent(name)}${skillQuery(seat)}`, { method: 'PATCH', body: JSON.stringify({ previous, instructions }) }),
   setHermesSkillEnabled: (name: string, enabled: boolean, seat = 'ceo') => json<HermesSkillUpdateResponse>(`/hermes/skills/${encodeURIComponent(name)}${skillQuery(seat)}`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
   ceoConversation: (threadId = 'general') => json<CeoConversation>(`/hermes/ceo/conversation?threadId=${encodeURIComponent(threadId)}`),
   ceoThreads: () => json<{ threads: CeoThread[]; busyThreadId: string | null }>('/hermes/ceo/threads'),
@@ -239,7 +242,7 @@ export const api = {
   openHermesPortal: (target: string) => json<HermesPortalStatus & { url: string }>('/hermes-portal', { method: 'POST', body: JSON.stringify({ target }) }),
   closeHermesPortal: () => json<HermesPortalStatus>('/hermes-portal', { method: 'DELETE', body: '{}' }),
   seatProfile: (seat: string) => json<SeatProfile>(`/org/seats/${encodeURIComponent(seat)}`),
-  updateSeatProfile: (seat: string, patch: Partial<Omit<SeatProfile, 'id'>>) => json<SeatProfile>(`/org/seats/${encodeURIComponent(seat)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  updateSeatProfile: (seat: string, patch: Partial<Omit<SeatProfile, 'id' | 'limits'>>) => json<SeatProfile>(`/org/seats/${encodeURIComponent(seat)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   seatFeedback: (seat: string, task: string) => json<SeatFeedbackConversation>(`/seats/${encodeURIComponent(seat)}/feedback?task=${encodeURIComponent(task)}`),
   sendSeatFeedback: (seat: string, task: string, message: string, rating?: 'up' | 'down' | null) => json<SeatFeedbackConversation>(`/seats/${encodeURIComponent(seat)}/feedback`, { method: 'POST', body: JSON.stringify({ task, message, ...(rating ? { rating } : {}) }) }),
   task: (ref: string) => json<BoardTaskDetail>(`/tasks/${encodeURIComponent(ref)}`),
@@ -251,13 +254,13 @@ export const api = {
   projectRoot: () => json<{ root: string }>('/project-root'),
   setProjectRoot: (root: string) => json<{ root: string }>('/project-root', { method: 'PUT', body: JSON.stringify({ root }) }),
   projects: () => json<{ projects: Project[] }>('/projects'),
-  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'archived' | 'purpose' | 'repo'>>) => json<Project>(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'archived' | 'purpose' | 'repo' | 'appearance'>>) => json<Project>(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteProject: (id: string) => json<{ deleted: true; projectId: string }>(`/projects/${encodeURIComponent(id)}`, { method: 'DELETE', body: '{}' }),
   githubStatus: (fresh = false) => json<GitHubStatus>(`/github${fresh ? '?fresh=1' : ''}`),
   githubManifest: (origin: string, owner: string) => json<{ state: string; url: string; manifest: object }>('/github/manifest', { method: 'POST', body: JSON.stringify({ origin, owner }) }),
   githubComplete: (code: string, state: string) => json<GitHubStatus>('/github/complete', { method: 'POST', body: JSON.stringify({ code, state }) }),
   githubDisconnect: () => json<{ connected: false }>('/github', { method: 'DELETE', body: '{}' }),
-  createProject: (body: { name: string; directory?: string; purpose?: string; repo?: string | null }) => json<Project>('/projects', { method: 'POST', body: JSON.stringify(body) }),
+  createProject: (body: { name: string; appearance?: string; directory?: string; purpose?: string; repo?: string | null }) => json<Project>('/projects', { method: 'POST', body: JSON.stringify(body) }),
 };
 
 export interface Organization { name: string; key: string; ceoName: string; logo: string | null; createdAt: string; updatedAt: string }
@@ -304,14 +307,15 @@ export interface BoardTaskDetail extends BoardTask {
   comments: BoardComment[];
   events: BoardEvent[];
 }
-export interface Project { id: string; name: string; directory?: string; purpose?: string; repo?: string | null; archived?: boolean; git?: boolean; createdAt: string; updatedAt: string }
+export interface Project { appearance?: string | null; id: string; name: string; directory?: string; purpose?: string; repo?: string | null; archived?: boolean; git?: boolean; createdAt: string; updatedAt: string }
 export interface GitHubStatus { connected: boolean; app: { appId: number; slug: string; name: string; htmlUrl: string; owner: string | null } | null; installUrl: string | null; installations: { id: number; account: string; selection: string; repos: string[] }[]; error?: string | null }
 export interface PodSeat { id: string; from: string; description: string }
 export interface LearningItem { id: string; seat: string; from: string; kind: 'skill' | 'memory'; path: string; change: 'added' | 'modified'; text: string; decision: 'apply' | 'drop' | null }
 export interface Pod { name: string; slug: string; purpose: string; durable: boolean; status: 'active' | 'closed'; seats: PodSeat[]; lead?: string | null; createdAt: string; closedAt: string | null; seatsRemoved?: boolean; learning?: { computedAt: string; reviewedAt?: string; items: LearningItem[] } }
 export const pendingLearning = (pod: Pod) => (pod.learning?.items || []).filter(item => !item.decision).length;
 export interface PodEntry { at: string; kind: 'task' | 'comment' | 'review_requested' | 'completed' | 'blocked'; author: string | null; to?: string | null; text: string; ref: string | null; title: string }
-export interface SeatProfile { id: string; description: string; board?: boolean; soul: string; memory: string; user: string; model: { provider: string; default: string } }
+export type AgentFile = 'soul' | 'memory' | 'user' | 'agents';
+export interface SeatProfile { id: string; description: string; board?: boolean; soul: string; memory: string; user: string; agents: string; limits: Record<AgentFile, number>; model: { provider: string; default: string } }
 export interface OrgSeat { id: string; description: string; model: string; provider: string; board?: boolean }
 export type BoardMeetingStatus = 'running' | 'done' | 'failed' | 'interrupted';
 export interface BoardMessage { role: 'user' | 'seat' | 'ceo'; seat?: string; round?: number; text: string; at: string; pass?: boolean; failed?: boolean; error?: string; items?: ActivityItem[] }

@@ -61,7 +61,7 @@ export function UserSetupView() {
 export function OrgSetupView() {
   const desktop = window.location.protocol === 'waypoint:';
   const health = useRuntimeHealth();
-  const { saveOrganization, saveUser, flash, setCeoThread, sendCeoMessage } = useStore();
+  const { saveOrganization, saveUser, flash, startCeoChat } = useStore();
   const [step, setStepRaw] = useState(0);
   const [direction, setDirection] = useState<'forward' | 'back'>('forward');
   const setStep = (target: number) => { setDirection(target < step ? 'back' : 'forward'); setStepRaw(target); };
@@ -106,8 +106,8 @@ export function OrgSetupView() {
       }
     }
     if (!onboard) return;
-    setCeoThread('general');
-    void sendCeoMessage(ONBOARDING_KICKOFF, true);
+    try { await startCeoChat('Onboarding', ONBOARDING_KICKOFF); }
+    catch (err) { flash(errorText(err)); }
   };
 
   const next = () => {

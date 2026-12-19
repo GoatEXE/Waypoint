@@ -31,38 +31,59 @@ Complete a task directly only when it says no approval is needed. If you need a 
 const TEXT_MAX = 20000;
 const MODEL_ID_RE = /^[A-Za-z0-9._:/-]{1,120}$/;
 const SEAT_PROVIDERS = { 'openai-codex': 'codex_responses', anthropic: 'anthropic_messages', 'openai-api': 'codex_responses' };
-const FILES = { soul: 'SOUL.md', memory: 'memories/MEMORY.md', user: 'memories/USER.md' };
+const FILES = { soul: 'SOUL.md', memory: 'memories/MEMORY.md', user: 'memories/USER.md', agents: 'AGENTS.md' };
+const DEFAULT_LIMITS = { soul: TEXT_MAX, memory: 2200, user: 1375, agents: TEXT_MAX };
 
 export const SEAT_PROFILE_SCRIPT = String.raw`
-import json, os, sys
+import json, os, sys, tempfile
+from pathlib import Path
 import hermes_yaml as yaml
 p = json.loads(sys.stdin.read() or '{}')
-home = os.environ['HERMES_HOME'] if p['id'] == 'ceo' else os.path.join(os.environ['HERMES_HOME'], 'profiles', p['id'])
-if not os.path.isdir(home):
+# macOS temp directories can start with /var, an alias for /private/var.
+root = Path(os.environ['HERMES_HOME']).absolute()
+root = root.parent.resolve() / root.name
+home = root if p['id'] == 'ceo' else root / 'profiles' / p['id']
+if not home.is_dir():
     print(json.dumps({'ok': False, 'error': 'not_found'})); sys.exit(0)
-files = p.get('files', {})
-for key, rel in files.items():
-    if key in p.get('write', {}):
-        path = os.path.join(home, rel)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + '.waypoint.tmp'
-        with open(tmp, 'w', encoding='utf-8') as handle:
-            handle.write(p['write'][key])
-        os.replace(tmp, path)
-out = {'ok': True}
-for key, rel in files.items():
-    try:
-        with open(os.path.join(home, rel), encoding='utf-8') as handle:
-            out[key] = handle.read()
-    except OSError:
-        out[key] = ''
+if home.resolve() != home:
+    raise ValueError('Invalid profile directory')
 try:
-    with open(os.path.join(home, 'config.yaml'), encoding='utf-8') as handle:
-        model = (yaml.safe_load(handle) or {}).get('model') or {}
-except OSError:
-    model = {}
+    with (home / 'config.yaml').open(encoding='utf-8') as handle:
+        config = yaml.safe_load(handle) or {}
+except FileNotFoundError:
+    config = {}
+model = config.get('model') or {}
+memory = config.get('memory') or {}
+limits = p['limits']
+def budget(value, fallback):
+    try:
+        n = int(value)
+        return min(n, p['max']) if n > 0 else fallback
+    except (TypeError, ValueError):
+        return fallback
+for key in ('memory', 'user'):
+    limits[key] = budget(memory.get(key + '_char_limit'), limits[key])
+for key in ('soul', 'agents'):
+    limits[key] = budget(config.get('context_file_max_chars'), limits[key])
+out = {'ok': True, 'limits': limits}
+paths = {key: home / rel for key, rel in p['files'].items()}
+for key, path in paths.items():
+    if path.resolve() != path:
+        raise ValueError('Invalid profile file')
+    if key in p['write'] and len(p['write'][key]) > limits[key]:
+        print(json.dumps({'ok': False, 'error': 'limit', 'key': key, 'max': limits[key]})); sys.exit(0)
+for key, path in paths.items():
+    if key in p['write']:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, mode='w', encoding='utf-8', delete=False) as handle:
+            handle.write(p['write'][key])
+        os.replace(handle.name, path)
+    try:
+        out[key] = path.read_text(encoding='utf-8')
+    except FileNotFoundError:
+        out[key] = ''
 out['model'] = {'provider': str(model.get('provider') or ''), 'default': str(model.get('default') or '')}
-print(json.dumps(out))
+print(json.dumps(out, ensure_ascii=False))
 `;
 
 export const LIST_SEATS_SCRIPT = String.raw`
@@ -160,8 +181,9 @@ export class OrgSeats {
 
   async #profile(id, write = {}) {
     if (!SEAT_ID_RE.test(String(id || ''))) throw badRequest('seat must be a seat id');
-    const result = await this.hermes.execPython(SEAT_PROFILE_SCRIPT, JSON.stringify({ id, files: FILES, write }), { timeoutMs: 20000, outputLimitBytes: 512 * 1024 });
+    const result = await this.hermes.execPython(SEAT_PROFILE_SCRIPT, JSON.stringify({ id, files: FILES, limits: DEFAULT_LIMITS, max: TEXT_MAX, write }), { timeoutMs: 20000, outputLimitBytes: 512 * 1024 });
     const parsed = JSON.parse(String(result.stdout).trim().split('\n').pop());
+    if (parsed.error === 'limit') throw badRequest(FILES[parsed.key] + ' exceeds its budget of ' + parsed.max + ' characters.');
     if (!parsed.ok) throw notFound('seat not found', { seat: id });
     return parsed;
   }
@@ -169,20 +191,20 @@ export class OrgSeats {
   async profile(id) {
     const [files, seats] = await Promise.all([this.#profile(id), id === 'ceo' ? { seats: [] } : this.list()]);
     const seat = seats.seats.find((item) => item.id === id);
-    return { id, description: seat?.description || '', board: Boolean(seat?.board), soul: files.soul, memory: files.memory, user: files.user, model: files.model };
+    return { id, description: seat?.description || '', board: Boolean(seat?.board), soul: files.soul, memory: files.memory, user: files.user, agents: files.agents ?? '', limits: files.limits ?? DEFAULT_LIMITS, model: files.model };
   }
 
   async updateProfile(id, input = {}) {
     if (RESERVED.has(id)) throw conflict('Use CEO settings to edit this profile.');
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw badRequest('body must be an object');
-    const extra = Object.keys(input).filter((key) => !['description', 'soul', 'memory', 'user', 'model', 'board'].includes(key));
+    const extra = Object.keys(input).filter((key) => !['description', ...Object.keys(FILES), 'model', 'board'].includes(key));
     if (extra.length) throw badRequest('unsupported seat fields', { fields: extra.slice(0, 10) });
     if (!SEAT_ID_RE.test(String(id || ''))) throw badRequest('seat must be a seat id');
     if ('board' in input && typeof input.board !== 'boolean') throw badRequest('board must be true or false');
     const write = {};
-    for (const key of ['soul', 'memory', 'user']) {
+    for (const key of Object.keys(FILES)) {
       if (!(key in input)) continue;
-      if (typeof input[key] !== 'string' || input[key].length > TEXT_MAX) throw badRequest(`${key} must be text of at most ${TEXT_MAX} characters`);
+      if (typeof input[key] !== 'string' || Array.from(input[key]).length > TEXT_MAX) throw badRequest(`${key} must be text of at most ${TEXT_MAX} characters`);
       write[key] = input[key];
     }
     if ('description' in input) {

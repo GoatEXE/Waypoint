@@ -64,6 +64,10 @@ Returns service health and dependency-neutral process status.
 Returns sanitized runtime configuration such as dry-run status, data directory, and CEO runtime settings. It never returns secrets.
 
 
+## `GET` and `PATCH /org/seats/:id`
+
+The profile includes `soul`, `memory`, `user`, and `agents` with per-file character budgets in `limits`. Files live in the seat's Hermes home. MEMORY.md and USER.md are under `memories/`. The editor uses the configured memory and context caps up to 20,000 characters. CEO files and dry-run profiles are read-only.
+
 ## `GET` and `POST /org/seats`
 
 The organization's seats are Hermes profiles inside the CEO's Hermes install (`<hermes-home>/profiles`). `GET` returns `{ seats: [{ id, description, model, provider }] }`. `POST` hires a seat: `{ "id": "designer", "description": "UI and UX design", "cloneFrom": "builder" }`.
@@ -87,10 +91,10 @@ Returns sanitized CEO runtime status: Waypoint's Hermes home, gateway running st
 
 The waypoint-onboarding skill interviews the user and suggests a project and team. Delegation requires approval. Resumed interviews check existing projects and tasks before creating work.
 
-The CEO conversation is split into threads: `general` plus one thread per board task, keyed by the task's board id. Each thread is its own Hermes session. Only one CEO turn runs at a time across all threads.
+CEO conversations include named chats with an optional project and threads keyed by board task ID. Each thread is its own Hermes session. Each conversation can run one turn at a time.
 
-- `GET /hermes/ceo/threads` returns `{ "threads": [...], "busyThreadId" }`, with each thread's `threadId`, `title`, task `ref` and `status`, `messageCount`, `updatedAt`, and `lastText`. `general` comes first, then one thread per non-archived task.
-- `GET /hermes/ceo/conversation?threadId=general` returns `{ threadId, sessionId, messages, live, busyThreadId }`. `live` is present while a turn is running in that thread: `{ startedAt, message, items }`. The user's message is stored with status `sent` when the turn starts, so it survives a page reload. A trailing `sent` message with no running turn (for example after a service restart) is reported as `outcome_unknown`.
+- `GET /hermes/ceo/threads` returns `{ "threads": [...], "busyThreadId" }`, with each thread's `threadId`, `title`, task `ref` and `status`, `messageCount`, `updatedAt`, and `lastText`. The list includes non-archived tasks and saved chats. The legacy `general` thread appears only when it contains messages, as settled history.
+- `GET /hermes/ceo/conversation?threadId=<threadId>` returns `{ threadId, sessionId, messages, live, busyThreadId }`. `live` is present while a turn is running in that thread: `{ startedAt, message, items }`. The user's message is stored with status `sent` when the turn starts, so it survives a page reload. A trailing `sent` message with no running turn (for example after a service restart) is reported as `outcome_unknown`.
 - `POST /hermes/ceo/messages` takes `{ "message": "...", "threadId": "t_<hex>" }` and waits for the turn to finish. The first message in a task thread is prefixed with the task's ref, title, body, status, and assignee.
 
 `messages` contain `user` and `ceo` entries plus one `activity` entry per turn: `{ role: "activity", at, items: [{ kind: "tool"|"action", name, detail, status: "ok"|"error"|"unknown", durationMs? }] }`. Tool items come from the Hermes stream-json `tool_use`/`tool_result` events: the tool name and a redacted, 200-character summary of its main input. Tool output is never stored. Action items record the CEO's Waypoint bridge calls. Hermes stream-json does not emit model reasoning, so threads cannot show it.
@@ -114,11 +118,15 @@ Returns a local-only, credential-safe model selection catalog for the CEO seat. 
 
 ## `GET /hermes/skills`
 
-Host-control route. Returns all installed CEO Hermes skills (enabled and disabled) using native Hermes skill discovery plus native `hermes_cli.skills_config.get_disabled_skills`. Each skill is `{name, description, category, source: builtin|local|hub, enabled, locked, waypoint}`. `locked` is true for `waypoint-ceo-bridge` and `hermes-agent`; `waypoint` marks Waypoint-seeded skills. Names/categories are allowlist-validated, descriptions are single-line, capped, and redacted. `counts` includes total/enabled/disabled/locked plus source counts. If the CEO is not running it returns `available: false` with an empty list and does not exec. It never reads credentials, auth files, or logs, and covers the CEO only, not seats.
+Host-control route. Returns all installed CEO Hermes skills (enabled and disabled) using native Hermes skill discovery plus native `hermes_cli.skills_config.get_disabled_skills`. Each skill is `{name, description, category, source: builtin|local|hub, enabled, locked, waypoint}`. `locked` is true for `waypoint-ceo-bridge` and `hermes-agent`; `waypoint` marks Waypoint-seeded skills. Names/categories are allowlist-validated, descriptions are single-line, capped, and redacted. `counts` includes total/enabled/disabled/locked plus source counts. If the CEO is not running it returns `available: false` with an empty list and does not exec. It never reads credentials, auth files, or logs, and uses the CEO by default. Pass `?seat=<id>` to select an organization seat for skill operations.
 
 ## `GET /hermes/skills/:name`
 
-Optional safe detail route for a known skill. Returns bounded metadata only: the normalized skill record, a redacted short overview, and safe relative file names/sizes. It excludes secret/auth/env/token/key-like file names and does not return file bodies.
+Returns the skill record, redacted instructions, an overview, safe relative file metadata and an `editable` flag. The full file has a `characterLimit` of 100,000 Unicode characters, including `metadataChars` for the preserved front matter.
+
+## `PATCH /hermes/skills/:name`
+
+Send `previous` and `instructions` as strings. Only local skills owned by the profile can be edited. The service preserves front matter and rejects stale writes, redacted content, managed skills and dry-run writes.
 
 ## `PUT /hermes/skills/:name`
 
@@ -163,7 +171,7 @@ Tasks carry the `board` they live on. `GET /tasks` covers every live board, and 
 
 ## Projects
 
-`GET /projects` lists projects by name. `POST /projects` accepts a unique name, optional purpose, optional existing absolute directory and optional GitHub repo. Without a directory the service creates a folder under the root configured by GET or PUT /project-root using { root }. It defaults to ~/Waypoint/Projects. An existing folder is used in place. PATCH /projects/:id accepts name, purpose, repo and archived. Archive pauses active work. DELETE removes the record. Neither operation removes files. There is no migration of legacy mission relationships.
+`GET /projects` lists projects by name. `POST /projects` accepts a unique name, optional purpose, optional existing absolute directory, optional GitHub repo and optional appearance. Without a directory the service creates a folder under the root configured by GET or PUT /project-root using { root }. It defaults to ~/Waypoint/Projects. An existing folder is used in place. PATCH /projects/:id accepts name, purpose, repo, archived and appearance. Appearance accepts a six-digit hex color including the leading #, a base64 PNG data URL up to 16,384 characters, or null to reset. Archive pauses active work. DELETE removes the record. Neither operation removes files. There is no migration of legacy mission relationships.
 
 ## Error shape
 
@@ -186,7 +194,7 @@ Errors are structured and omit stack traces and secrets:
 
 ### Projects on the board
 
-Hermes receives the local directory as the project folder. The service maps the Waypoint ID to its Hermes slug and mirrors project registrations to seats. Every new assignment needs an ongoing project. General remains a chat label only.
+Hermes receives the local directory as the project folder. The service maps the Waypoint ID to its Hermes slug and mirrors project registrations to seats. Every new assignment needs an ongoing project. A conversation can remain unassigned.
 
 ### Project folder selection
 

@@ -1,3 +1,6 @@
+import { ArchiveIcon, ArrowLeftIcon, ArrowUpIcon, ChevronRightIcon, CommentDiscussionIcon, FilterIcon, InboxIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, TasklistIcon, UnreadIcon, XIcon } from '@primer/octicons-react';
+import { ActionMenu } from './ActionMenu';
+import { ProjectLabel } from './ProjectAppearance';
 import { useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as D from '../data';
@@ -12,7 +15,7 @@ import { TaskRefText } from './TaskRefText';
 import { Markdown } from './Markdown';
 import { useStore, useViewport, type PaneTab } from '../store';
 import { ceoNameOf } from '../orgModel';
-import { deleteThreadCopy, isTaskThread, threadAge, threadMeta, visibleTaskThreads } from '../ceoThreads';
+import { deleteThreadCopy, isTaskThread, threadAge, threadGroup, threadUnread, threadMeta, visibleTaskThreads } from '../ceoThreads';
 import { errorText } from '../runtimeHealth';
 import { ConfirmPanel } from './ConfirmPanel';
 import { Dot } from './ui';
@@ -61,7 +64,7 @@ function useElapsed(since: string | null) {
 }
 
 function threadName(thread: CeoThread | undefined, id: string) {
-  if (id === 'general') return 'General';
+  if (id === 'general') return 'Previous conversations';
   if (!thread) return isTaskThread(id) ? 'Task thread' : 'Conversation';
   return `${thread.ref ? `${thread.ref} · ` : ''}${thread.title}`;
 }
@@ -83,11 +86,14 @@ function TaskThreadList({ threads, busy, onPick }: { threads: CeoThread[]; busy:
   const [showAll, setShowAll] = useState(false);
   const { shown, hidden } = visibleTaskThreads(threads.filter(t => isTaskThread(t.threadId)), showAll);
   return (
-    <div className="pane-body thread-list">
+    <div className="pane-body thread-list task-pane-list">
+      <div className="conversation-bar"><h2>Tasks</h2></div>
+      <div className="thread-group">Task conversations</div>
       {!shown.length && !hidden && <div className="empty">No tasks yet. Each new task gets its own thread with the CEO.</div>}
       {shown.map(t => (
         <button key={t.threadId} type="button" className="thread-row" onClick={() => onPick(t.threadId)}>
           <span className="thread-row-title">{(t.working || busy === t.threadId) && <span className="thread-row-busy" title="Working" />}<span className="ellipsis">{threadName(t, t.threadId)}</span></span>
+          <ThreadInfo thread={t} />
           <span className="thread-row-meta ellipsis">{threadMeta(t)}</span>
         </button>
       ))}
@@ -134,7 +140,7 @@ function TasksTab() {
   return (
     <>
       <div className="thread-head">
-        <button type="button" className="thread-back" onClick={() => setCeoThread('general')}>← Tasks</button>
+        <button type="button" className="thread-back" onClick={() => setCeoThread('')}>← Tasks</button>
         <span className="thread-head-title ellipsis" title={threadName(thread, current)}>{threadName(thread, current)}</span>
         <button type="button" className="icon-btn" title="Open task" onClick={() => nav('/tasks/' + encodeURIComponent(thread?.ref || current))}>↗</button>
       </div>
@@ -144,25 +150,6 @@ function TasksTab() {
       </div>
       {view === 'thread' ? <PaneTaskConversation key={current} id={current} /> : <CeoChat key={current} />}
     </>
-  );
-}
-
-function ThreadMenu({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
-  }, [open]);
-  return (
-    <div className="thread-menu" ref={ref}>
-      <button type="button" className={'icon-btn thread-menu-btn' + (open ? ' on' : '')} title={label} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={e => { e.stopPropagation(); setOpen(o => !o); }}>⋯</button>
-      {open && <div className="thread-menu-pop" role="menu" onClick={e => e.stopPropagation()}>{children(() => setOpen(false))}</div>}
-    </div>
   );
 }
 
@@ -183,8 +170,9 @@ function useDeleteThread(onDeleted: (id: string) => void) {
       discardFiles(target);
       drafts.delete(target);
       localStorage.removeItem('ceo-seen-' + target);
+      localStorage.removeItem('ceo-pin-' + target);
       window.dispatchEvent(new Event('chat-links'));
-      if (state.ceoThread === target) setCeoThread('general');
+      if (state.ceoThread === target) setCeoThread('');
       setTarget(null);
       flash('Thread deleted');
       onDeleted(target);
@@ -208,50 +196,133 @@ function ChatForm({ chat, onClose, onSave }: { chat?: CeoThread; onClose: () => 
     e.preventDefault();
     if (!title.trim() || saving) return;
     setSaving(true);
-    void onSave({ title: title.trim(), projectId: project || null }).finally(() => setSaving(false));
+    void onSave({ title: title.trim(), ...(!chat || project !== (chat.projectId ?? '') ? { projectId: project || null } : {}) }).finally(() => setSaving(false));
   }}>
-    <input className="input" autoFocus aria-label="Conversation title" placeholder="Conversation title" maxLength={120} value={title} onChange={e => setTitle(e.target.value)} />
-    <select className="input" aria-label="Conversation project" value={project} onChange={e => setProject(e.target.value)}>
-      <option value="">General</option>
-      {state.projects.filter(p => !('archived' in p && p.archived)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-    </select>
+    <label>Title<input className="input" autoFocus aria-label="Conversation title" placeholder="Conversation title" maxLength={120} value={title} onChange={e => setTitle(e.target.value)} /></label>
+    <label>Project (optional)<select className="input" aria-label="Conversation project" value={project} onChange={e => setProject(e.target.value)}>
+      <option value="">No project</option>
+      {state.projects.filter(p => !p.archived || p.id === chat?.projectId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select></label>
     {!chat && <span className="act-hint">Starts a separate chat. Saved CEO memory still applies.</span>}
-    <div className="chat-line"><button className="btn btn-primary" disabled={saving || !title.trim()}>{chat ? 'Save' : 'Start conversation'}</button>
+    <div className="chat-line"><button className="btn btn-primary" disabled={saving || !title.trim()}>{chat ? 'Save' : 'Create conversation'}</button>
       <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button></div>
   </form>;
 }
 
+function ThreadInfo({ thread }: { thread: CeoThread }) {
+  const { state } = useStore();
+  const project = state.projects.find(p => p.id === thread.projectId);
+  const count = thread.taskIds?.length || 0;
+  if (!project && !count && !thread.working) return null;
+  return <span className="thread-row-meta chat-line">
+    {project && <ProjectLabel project={project} />}
+    {!!count && <span className="chat-line"><TasklistIcon size={12} />{count} task{count === 1 ? '' : 's'}</span>}
+    {thread.working && <span className="chat-status"><span className="thread-row-busy" />Working</span>}
+  </span>;
+}
+
 function CeoThreadList() {
   const { state, setCeoThread, setPane, flash } = useStore();
-  const { threads } = useCeoThreads(state.ceo.sending);
-  const [creating, setCreating] = useState(false);
-  const open = (id: string) => { setCeoThread(id); setPane({ ceoList: false }); };
-  const rows = threads.filter(t => !isTaskThread(t.threadId) || t.messageCount || t.working)
+  const { threads, reload } = useCeoThreads(state.ceo.sending);
+  const [editing, setEditing] = useState<CeoThread | 'new' | null>(null);
+  const [query, setQuery] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [settled, setSettled] = useState(false);
+  const [, refresh] = useState(0);
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || document.querySelector('dialog[open], [aria-modal=true]') ||
+        (e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
+      if (search.current) { e.preventDefault(); search.current.focus(); }
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, []);
+  const open = (id: string) => {
+    const row = threads.find(t => t.threadId === id);
+    localStorage.setItem('ceo-seen-' + id, row?.updatedAt || '');
+    setCeoThread(id);
+    setPane({ ceoList: false });
+  };
+  const save = async (id: string | null, edit: ChatEdit) => {
+    try {
+      const chat = await api.saveChat(id, edit);
+      window.dispatchEvent(new Event('chat-links'));
+      setEditing(null);
+      if (!id) open(chat.threadId);
+      else reload();
+    } catch (err) { flash(errorText(err)); }
+  };
+  if (editing) return <div className="pane-body">
+    <div className="conversation-bar"><button className="icon-btn" aria-label="Back" onClick={() => setEditing(null)}><ArrowLeftIcon /></button>
+      <h2>{editing === 'new' ? 'New conversation' : 'Edit conversation'}</h2></div>
+    <ChatForm chat={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)}
+      onSave={edit => save(editing === 'new' ? null : editing.threadId, edit)} />
+  </div>;
+  const rows = threads.filter(t => t.threadId === 'general' ? t.messageCount : !isTaskThread(t.threadId) || t.messageCount || t.working)
+    .map(t => t.threadId === 'general' ? { ...t, settled: true } : t)
     .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-  const settled = rows.filter(t => t.settled);
-  const row = (t: CeoThread) => {
+  const groups = new Map<string, ReactNode[]>();
+  const term = query.trim().toLowerCase();
+  for (const t of rows) {
     const id = t.threadId;
-    const unread = t.lastRole === 'ceo' && t.updatedAt !== localStorage.getItem('ceo-seen-' + id);
+    const unread = threadUnread(t, localStorage.getItem('ceo-seen-' + id));
+    if (!!t.settled !== settled || (unreadOnly && !unread)) continue;
+    const title = threadName(t, id);
     const project = state.projects.find(p => p.id === t.projectId);
-    return <div key={id} className={'thread-item chat-item' + (state.ceoThread === id ? ' on' : '')}>
+    if (term && ![title, project?.name, t.lastText].join(' ').toLowerCase().includes(term)) continue;
+    const pinned = !!localStorage.getItem('ceo-pin-' + id);
+    const group = term ? 'Search results' : settled ? 'Settled conversations' : threadGroup(t.updatedAt, pinned);
+    const items = groups.get(group) || [];
+    const named = id.startsWith('chat_');
+    items.push(<div key={id} className={'thread-item chat-item' + (state.ceoThread === id ? ' on' : '')}>
       <button type="button" className="thread-row" aria-current={state.ceoThread === id} onClick={() => open(id)}>
         <span className="thread-row-title">
-          <span className="ellipsis">{threadName(t, id)}</span>
-          {t.working ? <span className="chat-status"><span className="thread-row-busy" />Working</span> : unread && <span className="chat-status">● Unread</span>}
+          {unread && <span className="chat-unread" aria-label="Unread" role="img" />}
+          <span className="ellipsis">{title}</span>
+          <time>{threadAge(t.updatedAt)}</time>
         </span>
-        <span className="thread-row-meta chat-line"><span className="ellipsis">{project?.name || 'General'}</span>
-          {!!t.taskIds?.length && <span>· {t.taskIds.length} task{t.taskIds.length > 1 ? 's' : ''}</span>}
-          <span style={{ marginLeft: 'auto' }}>{threadAge(t.updatedAt)}</span></span>
+        <span className="chat-preview ellipsis">{t.lastText ? (t.lastRole === 'user' ? 'You: ' : '') + t.lastText : 'No messages yet'}</span>
+        <ThreadInfo thread={t} />
       </button>
-    </div>;
-  };
-  return <div className="pane-body thread-list">
-    {creating ? <ChatForm onClose={() => setCreating(false)} onSave={async edit => {
-      try { open((await api.saveChat(null, edit)).threadId); } catch (err) { flash(errorText(err)); }
-    }} /> : <button className="btn btn-ghost" style={{ margin: '4px 0 10px' }} onClick={() => setCreating(true)}>+ New conversation</button>}
-    {rows.filter(t => !t.settled).map(row)}
-    {!!settled.length && <details className="chat-settled"><summary>Settled ({settled.length})</summary>{settled.map(row)}</details>}
-  </div>;
+      <ActionMenu label={'Actions for ' + title}>{close => <>
+        {!settled && <button role="menuitem" className="user-menu-item" onClick={() => {
+          close();
+          if (pinned) localStorage.removeItem('ceo-pin-' + id);
+          else localStorage.setItem('ceo-pin-' + id, '1');
+          refresh(v => v + 1);
+        }}><PinIcon />{pinned ? 'Unpin' : 'Pin to top'}</button>}
+        {named && <button role="menuitem" className="user-menu-item" disabled={t.working} onClick={() => { close(); setEditing(t); }}><PencilIcon />Edit title and project</button>}
+        <button role="menuitem" className="user-menu-item" onClick={() => {
+          close();
+          localStorage.setItem('ceo-seen-' + id, unread ? t.updatedAt || '' : 'unread');
+          refresh(v => v + 1);
+        }}><UnreadIcon />{unread ? 'Mark read' : 'Mark unread'}</button>
+        {named && <button role="menuitem" className="user-menu-item" disabled={t.working} onClick={() => { close(); void save(id, { settled: !settled }); }}>
+          <ArchiveIcon />{settled ? 'Reopen' : 'Settle conversation'}</button>}
+      </>}</ActionMenu>
+    </div>);
+    groups.set(group, items);
+  }
+  const switchList = () => { setSettled(!settled); setQuery(''); setUnreadOnly(false); };
+  return <>
+    <div className="conversation-bar">
+      {settled && <button className="icon-btn" aria-label="Back to conversations" onClick={switchList}><ArrowLeftIcon /></button>}
+      <h2>{settled ? 'Settled' : 'Conversations'}</h2>
+      {!settled && <button className="btn btn-ghost sm" onClick={() => setEditing('new')}><PlusIcon /> New chat</button>}
+    </div>
+    <div className="conversation-tools">
+      <label><SearchIcon /><input type="search" ref={search} aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={e => setQuery(e.target.value)} />{!query && <kbd>/</kbd>}</label>
+      {!settled && <button className="btn btn-ghost sm" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(!unreadOnly)}><FilterIcon /> Unread</button>}
+    </div>
+    <div className="pane-body thread-list conversation-list">
+      {['Search results', 'Settled conversations', 'Pinned', 'Today', 'Yesterday', 'Earlier'].map(group => groups.has(group) &&
+        <section key={group}><div className="thread-group">{group === 'Pinned' && <PinIcon size={13} />}{group}</div>{groups.get(group)}</section>)}
+      {!groups.size && <div className="empty">{term ? 'No matching conversations' : unreadOnly ? 'You’re all caught up.' : 'No conversations here yet.'}</div>}
+    </div>
+    {!settled && <button className="conversation-footer" onClick={switchList}><ArchiveIcon />Settled <span>{rows.filter(t => t.settled).length}</span><ChevronRightIcon /></button>}
+  </>;
 }
 
 function LinkTasks({ chat, save }: { chat: CeoThread; save: (edit: ChatEdit) => Promise<void> }) {
@@ -286,6 +357,7 @@ function Conversation() {
   const chat = threads.find(t => t.threadId === current);
   const named = current.startsWith('chat_');
   const working = state.ceo.sending || !!state.ceo.live || !!chat?.working;
+  const [pinned, setPinned] = useState(() => !!localStorage.getItem('ceo-pin-' + current));
   const [panel, setPanel] = useState<'edit' | 'tasks' | null>(null);
   const toList = () => setPane({ ceoList: true });
   const del = useDeleteThread(toList);
@@ -300,11 +372,22 @@ function Conversation() {
   const name = threadName(chat, current);
   return <>
     <div className="thread-head">
-      <button className="thread-back" onClick={toList}>‹ Threads</button>
-      <span className="thread-head-title ellipsis" title={name}>{name}</span>
-      {named && chat && <button className="thread-back" aria-expanded={panel === 'tasks'} onClick={() => setPanel(panel === 'tasks' ? null : 'tasks')}>Tasks ({chat.taskIds?.length || 0})</button>}
-      {current !== 'general' && <ThreadMenu label="Thread actions">
+      <button className="thread-back" aria-label="Back to conversations" title="Conversations" onClick={toList}><ArrowLeftIcon /></button>
+      <div className="thread-head-title stack"><span className="ellipsis" title={name}>{name}</span>{chat && <ThreadInfo thread={chat} />}</div>
+      {named && chat && <button className="thread-back" aria-expanded={panel === 'tasks'} onClick={() => setPanel(panel === 'tasks' ? null : 'tasks')} aria-label="Linked tasks" title="Linked tasks"><TasklistIcon /></button>}
+      {current !== 'general' && <ActionMenu label="Thread actions">
         {close => <>
+          <button role="menuitem" className="user-menu-item" onClick={() => {
+            close();
+            if (pinned) localStorage.removeItem('ceo-pin-' + current);
+            else localStorage.setItem('ceo-pin-' + current, '1');
+            setPinned(!pinned);
+          }}><PinIcon />{pinned ? 'Unpin' : 'Pin to top'}</button>
+          <button role="menuitem" className="user-menu-item" onClick={() => {
+            close();
+            localStorage.setItem('ceo-seen-' + current, 'unread');
+            toList();
+          }}><UnreadIcon />Mark unread</button>
           {isTaskThread(current) && <button role="menuitem" className="user-menu-item" onClick={() => { close(); nav('/tasks/' + encodeURIComponent(chat?.ref || current)); }}>Open task</button>}
           {named && chat && <>
             <button role="menuitem" className="user-menu-item" disabled={working} onClick={() => { close(); setPanel('edit'); }}>Edit title and project</button>
@@ -312,19 +395,20 @@ function Conversation() {
           </>}
           <button role="menuitem" className="user-menu-item danger" disabled={working} onClick={() => { close(); del.ask(current); }}>Delete thread</button>
         </>}
-      </ThreadMenu>}
+      </ActionMenu>}
     </div>
     {panel === 'edit' && chat && <ChatForm chat={chat} onSave={save} onClose={() => setPanel(null)} />}
     {panel === 'tasks' && chat && <LinkTasks chat={chat} save={save} />}
     {del.target === current && <div className="thread-confirm head"><ConfirmPanel copy={deleteThreadCopy(name, ceoNameOf(state.org.organization))} busy={del.busy} error={del.error} onCancel={del.cancel} onConfirm={() => void del.confirm()} /></div>}
-    <CeoChat settled={chat?.settled} />
-    {chat?.settled && <button className="btn btn-ghost" style={{ margin: 14 }} onClick={() => void save({ settled: false })}>Reopen conversation</button>}
+    <CeoChat settled={current === 'general' || chat?.settled} />
+    {current === 'general' && <div className="thread-hint">This history is read-only. Start a new chat from Conversations.</div>}
+    {named && chat?.settled && <button className="btn btn-ghost" style={{ margin: 14 }} onClick={() => void save({ settled: false })}>Reopen conversation</button>}
   </>;
 }
 
 function CeoTab() {
   const { state } = useStore();
-  return state.pane.ceoList ? <CeoThreadList /> : <Conversation key={state.ceoThread} />;
+  return state.pane.ceoList || !state.ceoThread ? <CeoThreadList /> : <Conversation key={state.ceoThread} />;
 }
 
 function CeoChat({ settled = false }: { settled?: boolean }) {
@@ -381,7 +465,7 @@ function CeoChat({ settled = false }: { settled?: boolean }) {
     const attachments = files.ready;
     setDraft('');
     files.clear();
-    void sendCeoMessage(text, false, undefined, attachments);
+    void sendCeoMessage(text, undefined, attachments);
   };
   const onPaste = (e: ReactClipboardEvent) => {
     if (!e.clipboardData.files.length) return;
@@ -432,7 +516,7 @@ function CeoChat({ settled = false }: { settled?: boolean }) {
           <UserBubble text={ceo.failedMessage} attachments={ceo.failedAttachments} meta="Reply not confirmed">
             <div className="stack" style={{ gap: 6, alignItems: 'flex-end' }}>
               {ceo.sendError && <div role="alert" style={{ fontSize: 11.5, color: 'var(--faint)', textAlign: 'right' }}>{ceo.sendError}</div>}
-              {ceo.sendError && !health.ready && <button className="btn sm btn-primary" onClick={() => nav(health.canStart ? '/seats/ceo' : health.cause === 'setup' ? '/connectors' : '/settings')}>{health.canStart ? 'Open CEO seat' : health.cause === 'setup' ? 'Open Connectors' : 'Open Settings'}</button>}
+              {ceo.sendError && !health.ready && <button className="btn sm btn-primary" onClick={() => nav(health.canStart ? '/seats/ceo' : health.cause === 'setup' ? '/settings/connectors' : '/settings')}>{health.canStart ? 'Open CEO seat' : health.cause === 'setup' ? 'Open Connectors' : 'Open Settings'}</button>}
               <button className="btn sm btn-ghost" onClick={refreshConversation} disabled={ceo.loading}>Refresh conversation</button>
             </div>
           </UserBubble>
@@ -466,7 +550,7 @@ function CeoChat({ settled = false }: { settled?: boolean }) {
             <button type="button" className="icon-btn composer-attach" title="Attach images or files" aria-label="Attach images or files" disabled={working} onClick={() => fileInputRef.current?.click()}>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
             </button>
-            <button className="btn btn-primary" style={{ marginLeft: 'auto', padding: '5px 11px', borderRadius: 6, fontSize: 12}} disabled={!canSend} title={sendTitle} onClick={send}>{working ? 'Working…' : 'Send'}</button>
+            <button className="btn btn-primary" style={{ marginLeft: 'auto', padding: '5px 11px', borderRadius: 6, fontSize: 12}} disabled={!canSend} title={sendTitle} aria-label="Send message" onClick={send}><ArrowUpIcon /></button>
           </div>
         </div>
       </div>}
@@ -479,12 +563,14 @@ function InboxTab() {
   const nav = useNavigate();
   const tasks = needsYou(state.board);
   return (
-    <div className="pane-body thread-list">
+    <div className="pane-body thread-list task-pane-list">
+      <div className="conversation-bar"><h2>Inbox</h2></div>
+      <div className="thread-group">Needs your attention</div>
       {!tasks.length && <div className="empty">You're all caught up.</div>}
       {tasks.map(t => (
         <button key={t.id} type="button" className="thread-row" onClick={() => nav('/tasks/' + encodeURIComponent(taskLabel(t)))}>
           <span className="thread-row-title"><span className="ellipsis">{taskLabel(t)} · {t.title}</span></span>
-          <span className="thread-row-meta ellipsis">{t.status === 'review' ? 'In review' : 'Blocked'}{t.assignee ? ` · ${t.assignee}` : ''}</span>
+          <span className="thread-row-meta chat-line">{state.projects.filter(p => p.id === t.projectId).map(p => <ProjectLabel key={p.id} project={p} />)}{t.status === 'review' ? 'In review' : 'Blocked'}{t.assignee ? ` · ${t.assignee}` : ''}</span>
         </button>
       ))}
       <button type="button" className="thread-more" onClick={() => nav('/inbox')}>Open inbox →</button>
@@ -550,28 +636,31 @@ export function RightPane({ closing = false }: { closing?: boolean }) {
     } else if (document.activeElement === toggle) {
       pane.current?.querySelector<HTMLButtonElement>('.pane-tab.on')?.focus();
     } else if (tab === 'ceo' && last.tab === tab && last.ceoList !== ceoList) {
-      const target = ceoList ? '.thread-row[aria-current]' : '.thread-back';
+      const target = ceoList ? '.thread-row[aria-current=true]' : '.thread-back';
       const button = pane.current?.querySelector<HTMLButtonElement>(target) ?? pane.current?.querySelector<HTMLButtonElement>('.thread-row');
       button?.focus();
     }
   }, [closing, tab, ceoList]);
   const pick = (k: PaneTab) => {
     if (k === tab) return;
-    if (k === 'ceo') { if (isTaskThread(state.ceoThread)) setCeoThread('general'); setPane({ tab: k }); }
+    if (k === 'ceo') { if (isTaskThread(state.ceoThread)) setCeoThread(''); setPane({ tab: k }); }
     else if (k === 'tasks' && tab === 'ceo' && isTaskThread(state.ceoThread)) setPane({ tab: k, taskView: 'ceo' });
     else setPane({ tab: k });
   };
   const waiting = needsYou(state.board).length;
-  const tabs: [PaneTab, string][] = [['ceo', ceoNameOf(state.org.organization)], ['tasks', 'Tasks'], ['inbox', waiting ? `Inbox · ${waiting}` : 'Inbox']];
+  const tabs: [PaneTab, string][] = [['ceo', ceoNameOf(state.org.organization)], ['tasks', 'Tasks'], ['inbox', 'Inbox']];
   if (item) tabs.push(['item', item]);
 
   return (
     <aside ref={pane} aria-label="Conversations, tasks and inbox" className={'pane' + (vw < PANE_DOCK_MIN ? ' overlay' : '') + (closing ? ' closing' : '')} aria-hidden={closing || undefined}>
       <div className="pane-tabs">
         {tabs.map(([k, label]) => (
-          <button key={k} aria-pressed={tab === k} title={label} className={'pane-tab' + (tab === k ? ' on' : '') + (k === 'item' ? ' mono' : '')} onClick={() => pick(k)}>{label}</button>
+          <button key={k} aria-pressed={tab === k} title={label} className={'pane-tab' + (tab === k ? ' on' : '') + (k === 'item' ? ' mono' : '')} onClick={() => pick(k)}>
+            {k === 'ceo' ? <CommentDiscussionIcon /> : k === 'tasks' ? <TasklistIcon /> : k === 'inbox' ? <InboxIcon /> : null}
+            <span className="ellipsis">{label}</span>{k === 'inbox' && waiting > 0 && <span className="inbox-count">{waiting}</span>}
+          </button>
         ))}
-        <button className="icon-btn" style={{ marginLeft: 'auto' }} title="Close sidebar" aria-label="Close sidebar" onClick={() => setPane({ open: false })}>×</button>
+        <button className="icon-btn" style={{ marginLeft: 'auto' }} title="Close sidebar" aria-label="Close sidebar" onClick={() => setPane({ open: false })}><XIcon /></button>
       </div>
       {tab === 'ceo' && <CeoTab />}
       {tab === 'tasks' && <TasksTab />}

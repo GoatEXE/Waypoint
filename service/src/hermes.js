@@ -45,6 +45,7 @@ const WAYPOINT_SKILLS = new Set(['waypoint-ceo-bridge', ONBOARDING_SKILL_NAME]);
 const LOCKED_SKILLS = new Set(['waypoint-ceo-bridge', 'waypoint-seat', 'hermes-agent']);
 const MAX_SKILLS = 500;
 const MAX_SKILL_FILES = 80;
+const MAX_SKILL_CHARS = 100_000;
 const GATEWAY_READY_ATTEMPTS = 40;
 const GATEWAY_READY_DELAY_MS = 500;
 const GATEWAY_PID_SCRIPT = `import logging, sys
@@ -140,6 +141,36 @@ os.environ['HERMES_HOME'] = str(home)
       throw lifecycleError('Hermes could not read skill detail');
     }
     return { available: true, runtime, source: 'native-hermes', scope: seat, skill: normalizeSkillDetail(parsed.skill, [this.config.bridge.token]), checkedAt: new Date().toISOString() };
+  }
+
+  async updateSkillInstructions(name, input, seat = 'ceo') {
+    name = normalizeSkillName(name);
+    const { instructions, previous } = input ?? {};
+    if (typeof instructions !== 'string' || typeof previous !== 'string' || !instructions.trim() ||
+        instructions.length > 1024 * 1024 || previous.length > 1024 * 1024 || instructions.includes('\0')) {
+      throw badRequest('Provide the previous and updated skill instructions.');
+    }
+    if (LOCKED_SKILLS.has(name) || WAYPOINT_SKILLS.has(name)) throw conflict('This skill is managed by Waypoint or Hermes.');
+    if ([instructions, previous].some(text => redactSensitiveText(text, [this.config.bridge.token]) !== text)) {
+      throw badRequest('Skill instructions containing credentials cannot be edited here.');
+    }
+    return this.withSkillMutationLock(async () => {
+      const current = await this.skill(name, seat);
+      if (!current.skill?.editable) throw conflict('Only local skills owned by this profile can be edited.');
+      if (current.skill.instructions !== previous) throw conflict('This skill changed. Reload it before saving.');
+      const limitError = 'SKILL.md cannot exceed 100,000 characters including metadata.';
+      if (Array.from(instructions.replace(/\r\n/g, '\n')).length + current.skill.metadataChars > MAX_SKILL_CHARS) {
+        throw badRequest(limitError);
+      }
+      const result = await this.execPython(this.skillScript(SKILL_DETAIL_SCRIPT, seat),
+        JSON.stringify({ name, instructions, previous }), { outputLimitBytes: 7 * 1024 * 1024 });
+      const parsed = parseSkillPayload(result.stdout, 'Hermes skill update returned an unexpected shape');
+      if (parsed.error === 'stale') throw conflict('This skill changed. Reload it before saving.');
+      if (parsed.error === 'limit') throw badRequest(limitError);
+      if (parsed.error === 'readonly') throw conflict('This skill is read-only.');
+      if (!parsed.ok || !parsed.skill) throw lifecycleError('Hermes could not save the skill instructions.');
+      return { skill: normalizeSkillDetail(parsed.skill, [this.config.bridge.token]) };
+    });
   }
 
   async setSkillEnabled(name, input = {}, seat = 'ceo') {
@@ -1064,7 +1095,9 @@ function normalizeSkillDetail(value, secrets = []) {
     return SKILL_DETAIL_FILE_RE.test(name) && !SKILL_DETAIL_SENSITIVE_RE.test(name) ? { name, size } : null;
   }).filter(Boolean).slice(0, MAX_SKILL_FILES) : [];
   const instructions = typeof value.instructions === 'string' ? redactSensitiveText(value.instructions, secrets) : null;
-  return { ...base, overview, files, instructions };
+  const editable = value.editable === true && base.source === 'local' && !base.locked && !base.waypoint &&
+    instructions !== null && instructions === value.instructions && instructions.length <= 1024 * 1024;
+  return { ...base, overview, files, instructions, editable, metadataChars: value.metadataChars ?? 0, characterLimit: MAX_SKILL_CHARS };
 }
 const SKILL_DETAIL_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._/ -]{0,239}$/;
 const SKILL_DETAIL_SENSITIVE_RE = /(^|[._/ -])(auth|token|secret|password|credential|credentials|key|env)([._/ -]|$)/i;
@@ -1356,7 +1389,10 @@ def skill_body(skill_md):
   text=handle.read(1024*1024+1)
  if len(text)>1024*1024:
   raise ValueError('Skill exceeds the reader limit')
- return re.sub(r'\A---[ \t]*\n.*?^---[ \t]*(?:\n|\Z)', '', text, count=1, flags=re.M|re.S)
+ header=re.match(r'\A---[ \t]*\n.*?^---[ \t]*(?:\n|\Z)', text, re.M|re.S)
+ if not header:
+  return text, 0
+ return text[header.end():], header.end() + int(not header.group().endswith('\n'))
 def find_skill_root(target):
  from tools import skills_tool as st
  catalog=getattr(st,'_skill_catalog',None)
@@ -1382,6 +1418,39 @@ def find_skill_root(target):
    except Exception:
     continue
  return None, None
+def editable_skill(root, skill, body):
+ if root is None or body is None or skill['locked'] or skill['source'] != 'local':
+  return False
+ folder=Path(os.environ['HERMES_HOME']).resolve() / 'skills'
+ path=Path(root).absolute() / 'SKILL.md'
+ return folder in path.parents and path.resolve()==path and path.is_file() and os.access(path, os.W_OK) and '\ufffd' not in body
+def save_body(root, previous, instructions):
+ import tempfile
+ path=Path(root) / 'SKILL.md'
+ raw=path.read_bytes()
+ text=raw.decode('utf-8-sig').replace('\r\n','\n')
+ if skill_body(path)[0]!=previous or not text.endswith(previous):
+  return False
+ header=re.match(rb'\A(?:\xef\xbb\xbf)?---[ \t]*\r?\n.*?^---[ \t]*(?:\r?\n|\Z)',raw,re.M|re.S)
+ prefix=header.group() if header else (b'\xef\xbb\xbf' if raw.startswith(b'\xef\xbb\xbf') else b'')
+ newline=b'\r\n' if b'\r\n' in raw else b'\n'
+ if not header and re.match(r'^---[ \t]*(?:\r?\n|$)',instructions):
+  raise PermissionError('readonly')
+ if header and not prefix.endswith(b'\n'):
+  prefix+=newline
+ output=prefix+instructions.replace('\r\n','\n').encode('utf-8').replace(b'\n',newline)
+ if len(output.decode('utf-8-sig').replace('\r\n','\n'))>${MAX_SKILL_CHARS}:
+  raise RuntimeError('limit')
+ with tempfile.NamedTemporaryFile(dir=root,delete=False) as handle:
+  tmp=Path(handle.name)
+  handle.write(output)
+ try:
+  if path.read_bytes()!=raw:
+   return False
+  os.replace(tmp,path)
+ finally:
+  tmp.unlink(missing_ok=True)
+ return True
 def files_for(root):
  files=[]
  if root is None:
@@ -1418,12 +1487,23 @@ try:
    if name not in by_name:
     out={'ok':False,'error':'not_found'}
    else:
-    root, body = find_skill_root(name)
+    root, content = find_skill_root(name)
+    body, metadata_chars = content if content is not None else (None, 0)
     skill=dict(by_name[name])
+    skill['editable']=editable_skill(root,skill,body)
+    if 'instructions' in payload:
+     if not skill['editable']:
+      raise PermissionError('readonly')
+     if not save_body(root,payload['previous'],payload['instructions']):
+      raise RuntimeError('stale')
+     body, metadata_chars=skill_body(root/'SKILL.md')
+    skill['metadataChars']=metadata_chars
     skill['instructions']=body
     skill['overview']=safe_overview(body)
     skill['files']=files_for(root)
     out={'ok':True,'skill':skill}
+except (PermissionError, RuntimeError) as e:
+ out={'ok':False,'error':str(e) if str(e) in ('stale','readonly','limit') else type(e).__name__}
 except Exception as e:
  out={'ok':False,'error':type(e).__name__}
 sys.stdout.write('\n'+json.dumps(out)+'\n')

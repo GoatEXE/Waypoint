@@ -45,3 +45,27 @@ export function visibleTaskThreads(tasks: CeoThread[], showAll: boolean) {
   const shown = showAll ? tasks : tasks.filter(t => !CLOSED.has(t.status || '')).slice(0, THREAD_LIST_LIMIT);
   return { shown, hidden: tasks.length - shown.length };
 }
+
+export function threadGroup(updatedAt: string | null, pinned: boolean, now = new Date()) {
+  if (pinned) return 'Pinned';
+  if (!updatedAt) return 'Earlier';
+  const date = new Date(updatedAt).toDateString();
+  if (date === now.toDateString()) return 'Today';
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  return date === yesterday.toDateString() ? 'Yesterday' : 'Earlier';
+}
+
+export function threadUnread(thread: CeoThread, seen: string | null) {
+  return seen === 'unread' || (thread.lastRole === 'ceo' && !!thread.updatedAt && thread.updatedAt !== seen);
+}
+
+export function conversationTitle(prompt: string) {
+  const text = prompt.trim().replace(/\s+/g, ' ');
+  const chars = Array.from(text);
+  return chars.length > 58 ? chars.slice(0, 57).join('').trimEnd() + '…' : text;
+}
+
+export function restoredThread(id: unknown) {
+  return typeof id === 'string' && (isTaskThread(id) || id.startsWith('chat_')) ? id : '';
+}

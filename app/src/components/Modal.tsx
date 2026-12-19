@@ -1,3 +1,4 @@
+import { conversationTitle } from '../ceoThreads';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { activeProject, useRoute } from '../routes';
@@ -41,7 +42,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 const Hint = ({ children }: { children: React.ReactNode }) => <div style={{ fontSize: 12, color: 'var(--faint)' }}>{children}</div>;
 
 export function Modal({ kind }: { kind: FormKind }) {
-  const { state, closeModal, sendCeoMessage, setCeoThread, flash } = useStore();
+  const { state, closeModal, startCeoChat, flash } = useStore();
   const nav = useNavigate();
   const route = useRoute();
   const routeProject = activeProject(route);
@@ -78,13 +79,18 @@ export function Modal({ kind }: { kind: FormKind }) {
       const project = ongoing.find(p => p.id === form.scope);
       if (form.scope !== 'none' && !project) { setError('Choose an ongoing project.'); return; }
       if (project && !window.confirm('Confirm delegation to ' + project.name + '?\n\n' + form.text.trim())) return;
-      closeModal();
-      setCeoThread('general');
+      setSubmitting(true);
+      setError(null);
       const hiring = form.hire === 'auto' ? 'Hiring: you may hire seats for this without asking.' : 'Hiring: ask me before hiring any seat.';
       const advances = project
         ? 'Confirmed project: ' + JSON.stringify({ id: project.id, name: project.name }) + '. Use list_projects to resolve this exact ID. Delegate only in this project. If unavailable, stop and ask.'
         : 'Discuss only. Suggest a matching ongoing project or a new name and purpose. Let me accept, edit or decline. Wait for confirmation before creating a project or delegating.';
-      void sendCeoMessage([form.text.trim(), advances, hiring].filter(Boolean).join('\n\n'), true, ref => nav('/tasks/' + encodeURIComponent(ref)));
+      try {
+        const message = [form.text.trim(), advances, hiring].join('\n\n');
+        await startCeoChat(conversationTitle(form.text), message, project?.id ?? null, ref => nav('/tasks/' + encodeURIComponent(ref)));
+        closeModal();
+      } catch (err) { setError(errorText(err)); }
+      finally { setSubmitting(false); }
     }
     if (kind === 'seat') {
       setSubmitting(true);
