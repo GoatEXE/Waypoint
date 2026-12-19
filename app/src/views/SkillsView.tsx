@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { ChevronLeftIcon, ChevronRightIcon, SearchIcon, SyncIcon } from '@primer/octicons-react';
 import { Markdown } from '../components/Markdown';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, recent, type HermesSkill, type HermesSkillInventory } from '../api';
+import { api, recent, type HermesSkill, type HermesSkillInventory, type SkillBudget } from '../api';
 import { WorkspaceHead } from '../components/ui';
 import {
   filterSkills,
@@ -159,6 +159,12 @@ export function SkillsView({ name, agent }: { name?: string; agent: string }) {
 }
 
 function SkillInstructions({ name, agent }: { name: string; agent: string }) {
+  const { state, flash } = useStore();
+  const [budget, setBudget] = useState<SkillBudget | null>(null);
+  const [editable, setEditable] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -169,13 +175,61 @@ function SkillInstructions({ name, agent }: { name: string; agent: string }) {
     api.hermesSkill(name, agent).then(({ skill, message }) => {
       if (!active) return;
       if (skill?.instructions == null) setError(message || 'The service could not provide instructions for this skill.');
-      else setText(skill.instructions);
+      else {
+        setText(skill.instructions);
+        setBudget({ characterLimit: skill.characterLimit, metadataChars: skill.metadataChars });
+        setEditable(Boolean(skill.editable));
+      }
     }).catch(err => { if (active) setError(errorText(err)); });
     return () => { active = false; };
   }, [agent, name, attempt]);
 
+  const used = draft === null ? 0 : Array.from(draft).length + (budget?.metadataChars ?? 0);
+  const remaining = (budget?.characterLimit ?? 0) - used;
+  const over = remaining < 0;
+  async function save() {
+    if (saving || over || draft === null || text === null) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const { skill } = await api.updateSkillInstructions(name, agent, text, draft);
+      setText(skill.instructions);
+      setBudget({ characterLimit: skill.characterLimit, metadataChars: skill.metadataChars });
+      setEditable(skill.editable);
+      setDraft(null);
+      flash('Skill instructions saved');
+    } catch (e) { setSaveError(errorText(e)); }
+    finally { setSaving(false); }
+  }
+
+  if (draft !== null && budget) return (
+    <div className="stack" style={{ gap: 12 }}>
+      <label className="field-label" htmlFor="skill-body">SKILL.md instructions</label>
+      <div className="file-budget" data-level={over ? 'over' : used >= budget.characterLimit * 0.9 ? 'near' : 'normal'}>
+        <progress max={budget.characterLimit} value={used} aria-label="SKILL.md character budget" />
+        <span className="field-hint">{used.toLocaleString()} / {budget.characterLimit.toLocaleString()} characters</span>
+      </div>
+      <div id="skill-budget" className={over ? 'field-hint over' : 'field-hint'} aria-live="polite">
+        {over ? 'Over budget by ' + (-remaining).toLocaleString() + ' characters.' : remaining.toLocaleString() + ' characters remaining.'}
+        {budget.metadataChars > 0 && ' Includes ' + budget.metadataChars.toLocaleString() + ' characters of metadata.'}
+      </div>
+      <textarea autoFocus id="skill-body" className="input mono" rows={18} spellCheck={false} value={draft}
+        aria-describedby="skill-budget" aria-invalid={over} disabled={saving} onChange={e => setDraft(e.target.value)} />
+      {saveError && <div role="alert" className="form-error">{saveError}</div>}
+      <div className="folder-actions">
+        <button className="btn btn-ghost" disabled={saving} onClick={() => { setDraft(null); setSaveError(''); }}>Cancel</button>
+        <button className="btn btn-primary" disabled={saving || over || draft === text || !draft.trim()} onClick={save}>{saving ? 'Saving…' : 'Save instructions'}</button>
+      </div>
+    </div>
+  );
+
   return (
     <article className="skill-instructions" aria-label="Skill instructions">
+      {text !== null && !error && <div style={{ marginBottom: 16 }}>
+        {editable && !state.config?.dryRun
+          ? <button className="btn btn-ghost" onClick={() => setDraft(text)}>Edit instructions</button>
+          : <span className="field-hint">{state.config?.dryRun ? 'Skill instructions are read-only in dry run.' : 'Read-only. Only local skills owned by this profile can be edited.'}</span>}
+      </div>}
       {error ? <div role="alert">{error} <button className="btn btn-ghost sm" onClick={() => setAttempt(n => n + 1)}>Retry</button></div>
         : text === null ? <div role="status">Loading instructions…</div>
         : text.trim() ? <Markdown text={text} /> : <div>No instructions provided.</div>}

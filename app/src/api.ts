@@ -45,6 +45,7 @@ export interface HermesSkill {
   locked: boolean;
   waypoint?: boolean;
 }
+export interface SkillBudget { metadataChars: number; characterLimit: number }
 export interface HermesSkillInventory {
   available: boolean;
   runtime: { state: string; running: boolean };
@@ -212,7 +213,9 @@ export const api = {
   submitLoginCode: (provider: string, id: string, code: string) => json<HermesLogin>(`/hermes/providers/${encodeURIComponent(provider)}/login/${encodeURIComponent(id)}/code`, { method: 'POST', body: JSON.stringify({ code }) }),
   cancelLogin: (provider: string, id: string) => json<HermesLogin>(`/hermes/providers/${encodeURIComponent(provider)}/login/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({}) }),
   hermesSkills: (seat = 'ceo') => json<HermesSkillInventory>('/hermes/skills' + skillQuery(seat)),
-  hermesSkill: (name: string, seat = 'ceo') => json<{ skill: (HermesSkill & { instructions?: string | null }) | null; message?: string }>(`/hermes/skills/${encodeURIComponent(name)}${skillQuery(seat)}`),
+  hermesSkill: (name: string, seat = 'ceo') => json<{ skill: (HermesSkill & SkillBudget & { instructions?: string | null; editable?: boolean }) | null; message?: string }>(`/hermes/skills/${encodeURIComponent(name)}${skillQuery(seat)}`),
+  updateSkillInstructions: (name: string, seat: string, previous: string, instructions: string) =>
+    json<{ skill: HermesSkill & SkillBudget & { instructions: string; editable: boolean } }>(`/hermes/skills/${encodeURIComponent(name)}${skillQuery(seat)}`, { method: 'PATCH', body: JSON.stringify({ previous, instructions }) }),
   setHermesSkillEnabled: (name: string, enabled: boolean, seat = 'ceo') => json<HermesSkillUpdateResponse>(`/hermes/skills/${encodeURIComponent(name)}${skillQuery(seat)}`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
   ceoConversation: (threadId = 'general') => json<CeoConversation>(`/hermes/ceo/conversation?threadId=${encodeURIComponent(threadId)}`),
   ceoThreads: () => json<{ threads: CeoThread[]; busyThreadId: string | null }>('/hermes/ceo/threads'),

@@ -118,11 +118,15 @@ Returns a local-only, credential-safe model selection catalog for the CEO seat. 
 
 ## `GET /hermes/skills`
 
-Host-control route. Returns all installed CEO Hermes skills (enabled and disabled) using native Hermes skill discovery plus native `hermes_cli.skills_config.get_disabled_skills`. Each skill is `{name, description, category, source: builtin|local|hub, enabled, locked, waypoint}`. `locked` is true for `waypoint-ceo-bridge` and `hermes-agent`; `waypoint` marks Waypoint-seeded skills. Names/categories are allowlist-validated, descriptions are single-line, capped, and redacted. `counts` includes total/enabled/disabled/locked plus source counts. If the CEO is not running it returns `available: false` with an empty list and does not exec. It never reads credentials, auth files, or logs, and covers the CEO only, not seats.
+Host-control route. Returns all installed CEO Hermes skills (enabled and disabled) using native Hermes skill discovery plus native `hermes_cli.skills_config.get_disabled_skills`. Each skill is `{name, description, category, source: builtin|local|hub, enabled, locked, waypoint}`. `locked` is true for `waypoint-ceo-bridge` and `hermes-agent`; `waypoint` marks Waypoint-seeded skills. Names/categories are allowlist-validated, descriptions are single-line, capped, and redacted. `counts` includes total/enabled/disabled/locked plus source counts. If the CEO is not running it returns `available: false` with an empty list and does not exec. It never reads credentials, auth files, or logs, and uses the CEO by default. Pass `?seat=<id>` to select an organization seat for skill operations.
 
 ## `GET /hermes/skills/:name`
 
-Optional safe detail route for a known skill. Returns bounded metadata only: the normalized skill record, a redacted short overview, and safe relative file names/sizes. It excludes secret/auth/env/token/key-like file names and does not return file bodies.
+Returns the skill record, redacted instructions, an overview, safe relative file metadata and an `editable` flag. The full file has a `characterLimit` of 100,000 Unicode characters, including `metadataChars` for the preserved front matter.
+
+## `PATCH /hermes/skills/:name`
+
+Send `previous` and `instructions` as strings. Only local skills owned by the profile can be edited. The service preserves front matter and rejects stale writes, redacted content, managed skills and dry-run writes.
 
 ## `PUT /hermes/skills/:name`
 

@@ -151,11 +151,13 @@ async function route(request, url, { routines, config, store, organization, user
   const skillSeat = url.searchParams.get('seat') ?? 'ceo';
   if (pathname === '/hermes/skills' || pathname.startsWith('/hermes/skills/')) {
     if (skillSeat !== 'ceo' && !(await orgSeats.list()).seats.some(s => s.id === skillSeat)) throw forbidden('Unknown seat');
+    if (method === 'PATCH' && config.dryRun) throw forbidden('Skill instructions are read-only in dry run.');
     if (method === 'PUT' && config.dryRun && skillSeat !== 'ceo') throw forbidden('Skills are read-only in dry run.');
   }
   if (method === 'GET' && pathname === '/hermes/skills') return { body: await hermes.skills(skillSeat) };
   let match = pathname.match(/^\/hermes\/skills\/(.+)$/);
   if (method === 'GET' && match) return { body: await hermes.skill(decodeRouteParam(match[1]), skillSeat) };
+  if (method === 'PATCH' && match) return { body: await hermes.updateSkillInstructions(decodeRouteParam(match[1]), await readBody(request, 8 * 1024 * 1024), skillSeat) };
   if (method === 'PUT' && match) return { body: await hermes.setSkillEnabled(decodeRouteParam(match[1]), await readBody(request), skillSeat) };
   if (method === 'GET' && pathname === '/hermes/ceo/conversation') return { body: await hermes.ceoConversation(url.searchParams.get('threadId') || undefined) };
   if (method === 'GET' && pathname === '/hermes/ceo/threads') return { body: await ceoThreads(board, hermes) };

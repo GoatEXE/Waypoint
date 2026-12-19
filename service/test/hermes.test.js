@@ -587,6 +587,34 @@ test('skill detail returns bounded redacted metadata and safe relative files onl
   await assert.rejects(() => hermes.skill('missing'), /not found/);
 });
 
+test('skill editing is scoped to local instructions and rejects stale or managed edits', async () => {
+  const runtime = new HermesRuntime(config());
+  runtime.inspect = async () => ({ exists: true, state: { running: true } });
+  let instructions = 'Original';
+  const calls = [];
+  runtime.execPython = async (script, input) => {
+    const body = JSON.parse(input);
+    assert.ok(script.includes('"designer"'));
+    if (body.instructions) {
+      calls.push(body);
+      instructions = body.instructions;
+    }
+    return { stdout: JSON.stringify({ ok: true, skill: { name: body.name, source: body.name === 'installed' ? 'hub' : 'local', editable: true, metadataChars: 80, instructions } }) };
+  };
+  const update = (name) => runtime.updateSkillInstructions(name, { instructions: 'Updated', previous: 'Original' }, 'designer');
+  assert.equal((await update('review')).skill.instructions, 'Updated');
+  await assert.rejects(update('review'), /changed/);
+  await assert.rejects(update('installed'), /local skills/);
+  await assert.rejects(update('waypoint-seat'), /managed/);
+  const save = instructions => runtime.updateSkillInstructions('review', { previous: 'Updated', instructions }, 'designer');
+  const full = '🌐'.repeat(99920);
+  await assert.rejects(save(full + 'x'), /100,000 characters including metadata/);
+  const { skill } = await save(full);
+  assert.equal(skill.characterLimit, 100000);
+  assert.equal(skill.metadataChars, 80);
+  assert.equal(calls.length, 2);
+});
+
 test('CEO skill seed describes native seats, the board, and the bridge tools', async () => {
   const calls = [];
   const hermes = new HermesRuntime(config(), undefined, async (command, args, options = {}) => {
