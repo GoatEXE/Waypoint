@@ -1,15 +1,18 @@
 import { useRef, useState } from 'react';
+import { FileDirectoryIcon } from '@primer/octicons-react';
 import { api } from '../api';
 
 type Props = {
   label: string;
   value: string;
   onChange: (path: string) => void;
-  optional?: boolean;
+  defaultFolder?: string;
+  placeholder?: string;
   disabled?: boolean;
 };
 
-export function FolderPicker({ label, value, onChange, optional, disabled }: Props) {
+export function FolderPicker({ label, value, onChange, defaultFolder, placeholder, disabled }: Props) {
+  const path = value || defaultFolder || '';
   const dialog = useRef<HTMLDialogElement>(null);
   const [listing, setListing] = useState<Awaited<ReturnType<typeof api.folders>>>();
   const [error, setError] = useState('');
@@ -32,22 +35,21 @@ export function FolderPicker({ label, value, onChange, optional, disabled }: Pro
     setError('');
     if (window.waypointDesktop) {
       try {
-        const selected = await window.waypointDesktop.chooseFolder(value);
+        const selected = await window.waypointDesktop.chooseFolder(path);
         if (selected) onChange(selected);
       } catch (e) { setError(String(e)); }
       return;
     }
     setListing(undefined);
     dialog.current?.showModal();
-    void browse(value || undefined, true);
+    void browse(path || undefined, true);
   }
 
   return <div className="field" role="group" aria-label={label}>
     <span className="field-label">{label}</span>
-    {value && <div style={{ overflowWrap: 'anywhere' }}>{value}</div>}
-    <div style={{ display: 'flex', gap: 8 }}>
-      <button type="button" className="btn btn-ghost" disabled={disabled || busy} onClick={choose}>{value ? 'Change folder' : 'Choose folder'}</button>
-      {optional && value && <button type="button" className="btn btn-ghost" disabled={disabled} onClick={() => onChange('')}>Clear</button>}
+    <div className="folder-control">
+      <div className="folder-path"><FileDirectoryIcon size={16} /><span title={path}>{path || placeholder || 'No folder selected'}</span></div>
+      <button type="button" className="btn btn-ghost" disabled={disabled || busy} onClick={choose}>{path ? 'Change folder' : 'Choose folder'}</button>
     </div>
     {window.waypointDesktop && error && <div role="alert">{error}</div>}
     <dialog ref={dialog} className="folder-browser" aria-label="Choose folder" onKeyDown={e => e.stopPropagation()}>

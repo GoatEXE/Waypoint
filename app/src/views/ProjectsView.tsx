@@ -1,3 +1,5 @@
+import { ProjectActions } from '../components/ProjectActions';
+import { ProjectLabel } from '../components/ProjectAppearance';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../store';
 
@@ -14,10 +16,10 @@ export function ProjectsView({ archived }: { archived: boolean }) {
     </div>
     <section className="card">
       {!projects.length && <div className="empty">{archived ? 'No archived projects.' : 'Create your first project when you’re ready to assign work. You can talk with the CEO anytime.'}</div>}
-      {projects.map(p => <button className="dash-row" key={p.id} onClick={() => nav('/projects/' + p.id)}>
-        <span className="dash-row-main"><strong>{p.name}</strong><span className="dash-row-sub ellipsis">{p.purpose || p.directory}</span></span>
+      {projects.map(p => <div className="project-entry" key={p.id}><button className="dash-row" onClick={() => nav('/projects/' + p.id)}>
+        <span className="dash-row-main"><strong><ProjectLabel project={p} /></strong><span className="dash-row-sub ellipsis">{p.purpose || p.directory}</span></span>
         {p.git && <span>Git</span>}<span>{state.board.filter(t => t.projectId === p.id).length} tasks</span>
-      </button>)}
+      </button><ProjectActions project={p} /></div>)}
     </section>
   </div>;
 }

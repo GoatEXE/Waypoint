@@ -1,3 +1,5 @@
+import { ProjectActions } from './ProjectActions';
+import { ProjectLabel } from './ProjectAppearance';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ACC } from '../model';
@@ -48,9 +50,15 @@ export function Sidebar() {
   const archived = state.projects.filter(p => p.archived);
   const ongoing = state.projects.filter(p => !p.archived);
   const projectRow = (p: typeof ongoing[number]) => (
-    <button key={p.id} className={'sb-item' + (activeProj === p.id ? ' active' : '')} onClick={() => nav('/projects/' + p.id)}>
-      <span className="sb-name ellipsis">{p.name}</span>
-    </button>
+    <div key={p.id} className="project-entry" onContextMenu={e => {
+      e.preventDefault();
+      e.currentTarget.querySelector<HTMLButtonElement>('.action-trigger')?.click();
+    }}>
+      <button className={'sb-item' + (activeProj === p.id ? ' active' : '')} onClick={() => nav('/projects/' + p.id)}>
+        <ProjectLabel project={p} />
+      </button>
+      <ProjectActions project={p} />
+    </div>
   );
   const [alerts, setAlerts] = useState(0);
   const attention = alerts + needsYou(state.board).length + state.pods.filter(pod => pendingLearning(pod) > 0).length;

@@ -250,7 +250,7 @@ async function route(request, url, { routines, config, store, organization, user
       const tasks = (await board.list()).tasks.filter(t => t.projectId === id && ['triage', 'todo', 'ready', 'running'].includes(t.status));
       const results = await Promise.allSettled(tasks.map(t => board.act(t.id, { action: 'block', reason: 'Project archived' })));
       if (results.some(r => r.status === 'rejected')) throw badRequest('Project archived. Some tasks could not be paused. Review active work and retry archive.');
-    } else if (!project.archived) projectSync?.sync(project);
+    } else if (!project.archived && Object.keys(patch).some(key => key !== 'appearance')) projectSync?.sync(project);
     return { body: project };
   }
   return NOT_FOUND;
@@ -295,12 +295,15 @@ async function ceoControlTool(tool, args, { config, store, github, board, pods, 
     const projects = (await store.listProjects()).filter(p => !p.archived);
     const slugs = projectSync ? await projectSync.slugs() : {};
     for (const project of projects) if (!slugs[project.id]) projectSync?.sync(project);
-    return { projects: projects.map((project) => ({ ...project, hermesProject: slugs[project.id] || null })) };
+    return { projects: projects.map(({ appearance, ...project }) => ({ ...project, hermesProject: slugs[project.id] || null })) };
   }
   if (tool === 'create_project') {
     assertFields(args, ['name', 'purpose', 'repo']);
     const existing = (await store.listProjects()).find(p => p.name.toLowerCase() === String(args.name).trim().toLowerCase());
-    if (existing && !existing.archived) return existing;
+    if (existing && !existing.archived) {
+      const { appearance, ...project } = existing;
+      return project;
+    }
     const project = await store.createProject(args);
     projectSync?.sync(project);
     return project;

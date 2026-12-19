@@ -163,7 +163,7 @@ Tasks carry the `board` they live on. `GET /tasks` covers every live board, and 
 
 ## Projects
 
-`GET /projects` lists projects by name. `POST /projects` accepts a unique name, optional purpose, optional existing absolute directory and optional GitHub repo. Without a directory the service creates a folder under the root configured by GET or PUT /project-root using { root }. It defaults to ~/Waypoint/Projects. An existing folder is used in place. PATCH /projects/:id accepts name, purpose, repo and archived. Archive pauses active work. DELETE removes the record. Neither operation removes files. There is no migration of legacy mission relationships.
+`GET /projects` lists projects by name. `POST /projects` accepts a unique name, optional purpose, optional existing absolute directory, optional GitHub repo and optional appearance. Without a directory the service creates a folder under the root configured by GET or PUT /project-root using { root }. It defaults to ~/Waypoint/Projects. An existing folder is used in place. PATCH /projects/:id accepts name, purpose, repo, archived and appearance. Appearance accepts a six-digit hex color including the leading #, a base64 PNG data URL up to 16,384 characters, or null to reset. Archive pauses active work. DELETE removes the record. Neither operation removes files. There is no migration of legacy mission relationships.
 
 ## Error shape
 

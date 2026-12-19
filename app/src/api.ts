@@ -251,13 +251,13 @@ export const api = {
   projectRoot: () => json<{ root: string }>('/project-root'),
   setProjectRoot: (root: string) => json<{ root: string }>('/project-root', { method: 'PUT', body: JSON.stringify({ root }) }),
   projects: () => json<{ projects: Project[] }>('/projects'),
-  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'archived' | 'purpose' | 'repo'>>) => json<Project>(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'archived' | 'purpose' | 'repo' | 'appearance'>>) => json<Project>(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteProject: (id: string) => json<{ deleted: true; projectId: string }>(`/projects/${encodeURIComponent(id)}`, { method: 'DELETE', body: '{}' }),
   githubStatus: (fresh = false) => json<GitHubStatus>(`/github${fresh ? '?fresh=1' : ''}`),
   githubManifest: (origin: string, owner: string) => json<{ state: string; url: string; manifest: object }>('/github/manifest', { method: 'POST', body: JSON.stringify({ origin, owner }) }),
   githubComplete: (code: string, state: string) => json<GitHubStatus>('/github/complete', { method: 'POST', body: JSON.stringify({ code, state }) }),
   githubDisconnect: () => json<{ connected: false }>('/github', { method: 'DELETE', body: '{}' }),
-  createProject: (body: { name: string; directory?: string; purpose?: string; repo?: string | null }) => json<Project>('/projects', { method: 'POST', body: JSON.stringify(body) }),
+  createProject: (body: { name: string; appearance?: string; directory?: string; purpose?: string; repo?: string | null }) => json<Project>('/projects', { method: 'POST', body: JSON.stringify(body) }),
 };
 
 export interface Organization { name: string; key: string; ceoName: string; logo: string | null; createdAt: string; updatedAt: string }
@@ -304,7 +304,7 @@ export interface BoardTaskDetail extends BoardTask {
   comments: BoardComment[];
   events: BoardEvent[];
 }
-export interface Project { id: string; name: string; directory?: string; purpose?: string; repo?: string | null; archived?: boolean; git?: boolean; createdAt: string; updatedAt: string }
+export interface Project { appearance?: string | null; id: string; name: string; directory?: string; purpose?: string; repo?: string | null; archived?: boolean; git?: boolean; createdAt: string; updatedAt: string }
 export interface GitHubStatus { connected: boolean; app: { appId: number; slug: string; name: string; htmlUrl: string; owner: string | null } | null; installUrl: string | null; installations: { id: number; account: string; selection: string; repos: string[] }[]; error?: string | null }
 export interface PodSeat { id: string; from: string; description: string }
 export interface LearningItem { id: string; seat: string; from: string; kind: 'skill' | 'memory'; path: string; change: 'added' | 'modified'; text: string; decision: 'apply' | 'drop' | null }

@@ -1,9 +1,10 @@
+import { ProjectLabel } from '../components/ProjectAppearance';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, type BoardStatus, type BoardTask, type OrgSeat } from '../api';
+import { api, type BoardStatus, type BoardTask, type Project, type OrgSeat } from '../api';
 import { WorkspaceHead } from '../components/ui';
 import { ProjectSelect, TaskFields, emptyDraft, useQueueData, type TaskDraft } from '../components/TaskFields';
-import { GROUP_BY, STATUSES, filterByStatus, groupTasks, projectName, savedStatusFilter, statusLabel, taskLabel, toggleStatusFilter, type GroupBy } from '../taskQueueModel';
+import { GROUP_BY, STATUSES, filterByStatus, groupTasks, savedStatusFilter, statusLabel, taskLabel, toggleStatusFilter, type GroupBy } from '../taskQueueModel';
 import { useStore } from '../store';
 import { errorText } from '../runtimeHealth';
 
@@ -18,11 +19,11 @@ function loadPrefs(): ViewPrefs {
   } catch { return { layout: 'list', groupBy: 'status', statuses: [] }; }
 }
 
-function TaskMeta({ task, project }: { task: BoardTask; project?: string | null }) {
+function TaskMeta({ task, project }: { task: BoardTask; project?: Project | null }) {
   return (
     <span className="task-meta">
       {task.board !== 'default' && <span className="task-pill mono">{task.board.replace(/^pod-/, '')}</span>}
-      {project !== undefined && <span className={'task-pill' + (project ? '' : ' warn')} title={project ? 'Project' : 'Not in a project yet. Open the task to move it into one.'}>{project || 'No project'}</span>}
+      {project !== undefined && <span className={'task-pill' + (project ? '' : ' warn')} title={project ? 'Project' : 'Not in a project yet. Open the task to move it into one.'}>{project ? <ProjectLabel project={project} /> : 'No project'}</span>}
       {task.lastError && <span className="task-pill warn">error</span>}
       <span className="task-owner">{task.assignee || 'Unassigned'}</span>
     </span>
@@ -32,6 +33,7 @@ function TaskMeta({ task, project }: { task: BoardTask; project?: string | null 
 export function TasksView() {
   const nav = useNavigate();
   const { state, flash } = useStore();
+  const projects = new Map(state.projects.map(p => [p.id, p]));
   const { tasks, seats, loading, error, reload } = useQueueData();
   const [prefs, setPrefs] = useState(loadPrefs);
   const [creating, setCreating] = useState(false);
@@ -74,14 +76,14 @@ export function TasksView() {
 
       {prefs.layout === 'list' && groupTasks(shown, prefs.groupBy, state.projects).map(group => (
         <section key={group.key || 'none'} className="stack" style={{ gap: 6 }}>
-          <div className="task-group-head" data-status={prefs.groupBy === 'status' ? group.key : undefined}>{prefs.groupBy === 'status' && <span className="status-dot" />}<span>{group.label}</span><span className="task-count">{group.tasks.length}</span></div>
+          <div className="task-group-head" data-status={prefs.groupBy === 'status' ? group.key : undefined}>{prefs.groupBy === 'status' && <span className="status-dot" />}{prefs.groupBy === 'project' && projects.has(group.key) ? <ProjectLabel project={projects.get(group.key)!} /> : <span>{group.label}</span>}<span className="task-count">{group.tasks.length}</span></div>
           <div className="task-list">
             {group.tasks.map(task => (
               <button key={task.id} type="button" className="task-row" onClick={() => open(task)}>
                 <span className="task-ref">{taskLabel(task)}</span>
                 <span className="task-title">{task.title}</span>
                 {prefs.groupBy !== 'status' && <span className="task-pill status" data-status={task.status}>{statusLabel(task.status)}</span>}
-                <TaskMeta task={task} project={prefs.groupBy === 'project' ? undefined : projectName(task, state.projects)} />
+                <TaskMeta task={task} project={prefs.groupBy === 'project' ? undefined : projects.get(task.projectId || '') ?? null} />
               </button>
             ))}
           </div>
@@ -99,7 +101,7 @@ export function TasksView() {
                   <div key={task.id} className="task-card" onClick={() => open(task)}>
                     <span className="task-ref">{taskLabel(task)}</span>
                     <span className="task-title">{task.title}</span>
-                    <TaskMeta task={task} project={projectName(task, state.projects)} />
+                    <TaskMeta task={task} project={projects.get(task.projectId || '') ?? null} />
                   </div>
                 ))}
               </div>
