@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('waypointDesktop', {
+  chooseFolder: path => ipcRenderer.invoke('waypoint:choose-folder', path),
   settings: () => ipcRenderer.invoke('waypoint:settings'),
   apply: id => ipcRenderer.invoke('waypoint:apply', id)
 });

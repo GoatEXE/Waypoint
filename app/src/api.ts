@@ -238,11 +238,6 @@ export const api = {
   hermesPortal: () => json<HermesPortalStatus>('/hermes-portal'),
   openHermesPortal: (target: string) => json<HermesPortalStatus & { url: string }>('/hermes-portal', { method: 'POST', body: JSON.stringify({ target }) }),
   closeHermesPortal: () => json<HermesPortalStatus>('/hermes-portal', { method: 'DELETE', body: '{}' }),
-  devStatus: (refresh = false) => json<DevStatus>(`/dev${refresh ? '?refresh=1' : ''}`).then(s => ({ ...s, commits: s.commits || [], blockers: s.blockers || [] })),
-  setDevMode: (enabled: boolean) => json<DevStatus>('/dev', { method: 'PUT', body: JSON.stringify({ enabled }) }).then(s => ({ ...s, commits: s.commits || [], blockers: s.blockers || [] })),
-  requestUpdate: () => json<{ requested: true; from: string; requestedAt: string }>('/dev/update', { method: 'POST', body: '{}' }),
-  startPreview: (pr: number) => json<DevPreview>('/dev/previews', { method: 'POST', body: JSON.stringify({ pr }) }),
-  stopPreview: () => json<{ stopped: true }>('/dev/previews', { method: 'DELETE', body: '{}' }),
   seatProfile: (seat: string) => json<SeatProfile>(`/org/seats/${encodeURIComponent(seat)}`),
   updateSeatProfile: (seat: string, patch: Partial<Omit<SeatProfile, 'id'>>) => json<SeatProfile>(`/org/seats/${encodeURIComponent(seat)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   seatFeedback: (seat: string, task: string) => json<SeatFeedbackConversation>(`/seats/${encodeURIComponent(seat)}/feedback?task=${encodeURIComponent(task)}`),
@@ -252,6 +247,7 @@ export const api = {
   createTask: (body: { title: string; body?: string; assignee?: string | null; parents?: string[]; board?: string; project: string }) => json<BoardTaskDetail>('/tasks', { method: 'POST', body: JSON.stringify(body) }),
   commentTask: (ref: string, text: string) => json<BoardTaskDetail>(`/tasks/${encodeURIComponent(ref)}/comments`, { method: 'POST', body: JSON.stringify({ text }) }),
   taskAction: (ref: string, body: { action: 'complete' | 'archive' | 'block' | 'unblock' | 'assign' | 'project'; assignee?: string | null; project?: string; reason?: string; summary?: string; pr?: string }) => json<BoardTaskDetail>(`/tasks/${encodeURIComponent(ref)}/actions`, { method: 'POST', body: JSON.stringify(body) }),
+  folders: (directory?: string) => json<{ directory: string; parent: string | null; folders: string[] }>('/project-folders', { method: 'POST', body: JSON.stringify({ directory }) }),
   projectRoot: () => json<{ root: string }>('/project-root'),
   setProjectRoot: (root: string) => json<{ root: string }>('/project-root', { method: 'PUT', body: JSON.stringify({ root }) }),
   projects: () => json<{ projects: Project[] }>('/projects'),
@@ -315,8 +311,6 @@ export interface LearningItem { id: string; seat: string; from: string; kind: 's
 export interface Pod { name: string; slug: string; purpose: string; durable: boolean; status: 'active' | 'closed'; seats: PodSeat[]; lead?: string | null; createdAt: string; closedAt: string | null; seatsRemoved?: boolean; learning?: { computedAt: string; reviewedAt?: string; items: LearningItem[] } }
 export const pendingLearning = (pod: Pod) => (pod.learning?.items || []).filter(item => !item.decision).length;
 export interface PodEntry { at: string; kind: 'task' | 'comment' | 'review_requested' | 'completed' | 'blocked'; author: string | null; to?: string | null; text: string; ref: string | null; title: string }
-export interface DevPreview { pr: number; state: 'starting' | 'running' | 'needs-service' | 'failed' | 'stopped'; url: string | null; files: string[]; error: string | null; sha: string | null }
-export interface DevStatus { enabled: boolean; launcher: boolean; repo?: string | null; branch?: string; head?: string; dirty?: boolean; commits: { sha: string; subject: string }[]; behind?: number; canUpdate?: boolean; blockers: string[]; fetchError?: string | null; lastUpdate?: { ok: boolean; at: string; from: string; to: string; error?: string } | null; preview?: DevPreview | null }
 export interface SeatProfile { id: string; description: string; board?: boolean; soul: string; memory: string; user: string; model: { provider: string; default: string } }
 export interface OrgSeat { id: string; description: string; model: string; provider: string; board?: boolean }
 export type BoardMeetingStatus = 'running' | 'done' | 'failed' | 'interrupted';

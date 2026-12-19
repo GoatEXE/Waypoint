@@ -9,7 +9,6 @@ export function OrganizationSettings() {
   const org = state.org.organization;
   const [name, setName] = useState(org?.name || '');
   const [key, setKey] = useState(org?.key || '');
-  const [ceoName, setCeoName] = useState(org?.ceoName || 'CEO');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -17,8 +16,7 @@ export function OrganizationSettings() {
   useEffect(() => {
     setName(org?.name || '');
     setKey(org?.key || '');
-    setCeoName(org?.ceoName || 'CEO');
-  }, [org?.name, org?.key, org?.ceoName]);
+  }, [org?.name, org?.key]);
 
   const save = async (input: OrganizationInput, done: string) => {
     setBusy(true); setError('');
@@ -37,8 +35,8 @@ export function OrganizationSettings() {
     catch (e) { setError(errorText(e)); }
   };
 
-  const dirty = name.trim() !== (org?.name || '') || key !== (org?.key || '') || ceoName.trim() !== (org?.ceoName || 'CEO');
-  const valid = Boolean(name.trim() && ceoName.trim() && KEY_RE.test(key));
+  const dirty = name.trim() !== (org?.name || '') || key !== (org?.key || '');
+  const valid = Boolean(name.trim() && KEY_RE.test(key));
 
   return (
     <section className="card stack" style={{ padding: 16, gap: 14 }} aria-label="Organization">
@@ -60,13 +58,10 @@ export function OrganizationSettings() {
         <label className="field"><span className="field-label">Task prefix</span>
           <input className="input mono" value={key} disabled={busy} onChange={e => setKey(cleanKey(e.target.value))} />
         </label>
-        <label className="field"><span className="field-label">CEO name</span>
-          <input className="input" value={ceoName} maxLength={40} disabled={busy} onChange={e => setCeoName(e.target.value)} />
-        </label>
       </div>
       {error && <div role="alert" style={{ fontSize: 12, color: 'var(--text)' }}>{error}</div>}
       <div>
-        <button className="btn btn-primary" disabled={busy || !dirty || !valid} onClick={() => void save({ name: name.trim(), key, ceoName: ceoName.trim() }, 'Organization saved')}>Save organization</button>
+        <button className="btn btn-primary" disabled={busy || !dirty || !valid} onClick={() => void save({ name: name.trim(), key }, 'Organization saved')}>Save organization</button>
       </div>
     </section>
   );

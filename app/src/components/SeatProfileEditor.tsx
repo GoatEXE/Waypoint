@@ -39,7 +39,7 @@ export function SeatProfileEditor({ id }: { id: string }) {
     const shown = recent(() => api.seatProfile(id)) ?? null;
     setSaved(shown); setDraft(shown); setError('');
     api.seatProfile(id).then(p => { if (active) { setSaved(p); setDraft(d => d === shown ? p : d); } }).catch(e => { if (active && !shown) setError(errorText(e)); });
-    api.hermesModelCatalog().then(c => { if (active) setCatalog(c); }).catch(() => undefined);
+    if (id !== 'ceo') api.hermesModelCatalog().then(c => { if (active) setCatalog(c); }).catch(() => undefined);
     return () => { active = false; };
   }, [id]);
 
@@ -48,7 +48,6 @@ export function SeatProfileEditor({ id }: { id: string }) {
   const dirty = Object.keys(patch).length > 0;
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(d => d && { ...d, [key]: value });
   if (id === 'ceo') return <div className="stack" style={{ gap: 18 }}>
-    <p>{draft.model.provider} · {draft.model.default}</p>
     <TextSection label="Soul" hint="CEO instructions" rows={8} value={draft.soul} disabled onChange={() => {}} />
     <TextSection label="Memory" hint="Durable CEO memory" rows={8} value={draft.memory} disabled onChange={() => {}} />
   </div>;

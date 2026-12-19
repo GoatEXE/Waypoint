@@ -51,7 +51,7 @@ function startService(bin: string | undefined, live: boolean) {
     HERMES_BIN: bin || 'hermes', DRY_RUN: process.env.DRY_RUN || String(!live),
     WAYPOINT_CONTROL_DIR: path.join(data, 'control'), WAYPOINT_CONTROL_SOCKET: '',
     WAYPOINT_HERMES_HOME: workspace.home, WAYPOINT_BRIDGE_TOKEN: '',
-    WAYPOINT_BRIDGE_BASE_URL: '', WAYPOINT_LAUNCHER: '', PORT: bridgePort };
+    WAYPOINT_BRIDGE_BASE_URL: '', PORT: bridgePort };
   if (smoke) {
     env.HERMES_BIN = path.join(smoke, 'missing-hermes');
     env.HERMES_PYTHON = path.join(smoke, 'missing-python');
@@ -165,6 +165,11 @@ async function run() {
   function trusted(event: Electron.IpcMainInvokeEvent) {
     return !quitting && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame && event.senderFrame.url.startsWith(home);
   }
+  ipcMain.handle('waypoint:choose-folder', async (event, defaultPath) => {
+    if (!trusted(event) || typeof defaultPath !== 'string') throw new Error('Folder picker unavailable.');
+    const result = await dialog.showOpenDialog(win, { defaultPath, properties: ['openDirectory'] });
+    return result.canceled ? null : result.filePaths[0] ?? null;
+  });
   ipcMain.handle('waypoint:settings', event => {
     if (!trusted(event) || !desktop) throw new Error('Settings unavailable.');
     return { ...desktop.settings(), version: app.getVersion(), bin: bin && existsSync(bin) ? bin : undefined,

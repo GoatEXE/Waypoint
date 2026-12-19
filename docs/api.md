@@ -110,7 +110,7 @@ Body field `action`: `start`, `stop`, or `status`. Starts or stops the `hermes g
 
 ## `GET /hermes/model-catalog`
 
-Returns a local-only, credential-safe model selection catalog for the Settings UI. The service asks the running Hermes runtime for provider-specific model IDs through Hermes' native `provider_model_ids` helper and returns sanitized `{id,name}` choices, provider labels, defaults, and API mode hints. If the CEO is stopped or the account-specific catalog is unavailable, the endpoint returns verified curated fallback choices bundled with Waypoint; it never returns credentials, raw auth files, raw logs, or model-call output. Optional query: `provider=openai-codex|anthropic|openai-api`.
+Returns a local-only, credential-safe model selection catalog for the CEO seat. The service asks the running Hermes runtime for provider-specific model IDs through Hermes' native `provider_model_ids` helper and returns sanitized `{id,name}` choices, provider labels, defaults, and API mode hints. If the CEO is stopped or the account-specific catalog is unavailable, the endpoint returns verified curated fallback choices bundled with Waypoint; it never returns credentials, raw auth files, raw logs, or model-call output. Optional query: `provider=openai-codex|anthropic|openai-api`.
 
 ## `GET /hermes/skills`
 
@@ -188,10 +188,6 @@ Errors are structured and omit stack traces and secrets:
 
 Hermes receives the local directory as the project folder. The service maps the Waypoint ID to its Hermes slug and mirrors project registrations to seats. Every new assignment needs an ongoing project. General remains a chat label only.
 
-### Developer mode
+### Project folder selection
 
-For working on Waypoint itself. Off by default; turn it on in Settings.
-
-- `GET /dev` reports whether it is on, the checkout's branch and commit, new commits on `origin/main` (fetched at most once a minute, or now with `?refresh=1`), and what blocks an update: not started with `npm run dev:web`, not on `main`, or uncommitted changes. `PUT /dev` takes `{ enabled }`.
-- `POST /dev/update` asks the launcher (`npm run dev:web`) to update. The launcher stops the service and app, runs `git pull --ff-only origin main`, runs `npm ci` where a `package-lock.json` changed, and starts both again. It records the outcome in `update-result.json` in the control directory, and `GET /dev` returns it as `lastUpdate`.
-- `POST /dev/previews` takes `{ pr }` and previews that pull request: it fetches `pull/<n>/head`, checks it out under `.previews/pr-<n>`, and runs its app on `http://127.0.0.1:5174` against the live service. It reuses `app/node_modules` when the lockfile is unchanged. A PR that changes `service/` is not previewed (`state: "needs-service"`). One preview runs at a time; `DELETE /dev/previews` stops it and removes the checkout. Task detail includes `pullRequest`, the PR linked from a handoff.
+The authenticated web app uses POST /project-folders with an optional absolute local directory to list immediate subfolders. Omit it to start at home. The response includes the normalized directory, its parent, and child folder names. On Windows an empty directory lists drives. Desktop uses the native folder dialog. Selecting a folder makes no changes until the project or preference is saved.

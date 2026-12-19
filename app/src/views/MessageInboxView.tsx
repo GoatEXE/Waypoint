@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { api, pendingLearning, recent, type BoardTask, type BoardTaskDetail, type RoutineData } from '../api';
 import { ConfirmPanel } from '../components/ConfirmPanel';
 import { TaskRefText } from '../components/TaskRefText';
-import { PullRequestPreview } from '../components/PullRequestPreview';
 import { PrPicker } from '../components/PrPicker';
 import { needsPrLink, prNeededFrom, type PrNeeded } from '../prLinkModel';
 import { confirmCopy, inboxPrimary } from '../taskActionsModel';
@@ -47,7 +46,6 @@ function InboxItem({ task, onDone }: { task: BoardTask; onDone: () => Promise<vo
         <span className="task-pill" style={{ marginLeft: 'auto' }}>{review ? 'In review' : 'Blocked'}</span>
       </div>
       {handoff && <div className="inbox-handoff"><TaskRefText text={handoff} /></div>}
-      {review && detail?.pullRequest && <PullRequestPreview url={detail.pullRequest} />}
       {detail && needsPrLink(detail) && !prNeeded && <div role="status" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{seat} hasn't linked a pull request for {detail.prRepo}. Approving will ask you to pick or paste it.</div>}
       {review && next.length > 0 && (
         <div className="stack" style={{ gap: 4, fontSize: 12.5 }}>

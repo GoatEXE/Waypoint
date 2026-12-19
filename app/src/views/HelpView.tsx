@@ -30,8 +30,8 @@ export function HelpView() {
 
       <section className="card stack" style={{ padding: 16, gap: 8 }}>
         <h2 style={{ fontSize: 15, fontWeight: 500, margin: 0 }}>Advanced</h2>
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>Each agent's native Hermes UI opens from Settings (for {ceoName}) or from a seat's page.</p>
-        <button className="btn btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => nav('/settings')}>Open Settings</button>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>Each agent's native Hermes UI opens from that agent's seat.</p>
+        <button className="btn btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => nav('/seats/ceo')}>Open {ceoName} seat</button>
       </section>
     </div>
   );
