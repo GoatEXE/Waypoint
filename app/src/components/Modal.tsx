@@ -1,7 +1,6 @@
 import { conversationTitle } from '../ceoThreads';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { activeProject, useRoute } from '../routes';
 import { useStore, type ModalKind } from '../store';
 import { api, type OrgSeat } from '../api';
 import { ceoNameOf } from '../orgModel';
@@ -44,11 +43,8 @@ const Hint = ({ children }: { children: React.ReactNode }) => <div style={{ font
 export function Modal({ kind }: { kind: FormKind }) {
   const { state, closeModal, startCeoChat, flash } = useStore();
   const nav = useNavigate();
-  const route = useRoute();
-  const routeProject = activeProject(route);
   const ongoing = state.projects.filter(p => !p.archived);
-  const initialScope = ongoing.find(p => p.id === routeProject)?.id || 'none';
-  const [form, setForm] = useState<Form>({ ...BLANK, ...DEFAULTS[kind], ...(kind === 'assignment' ? { scope: initialScope } : {}) });
+  const [form, setForm] = useState<Form>({ ...BLANK, ...DEFAULTS[kind] });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const focusRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
@@ -126,7 +122,7 @@ export function Modal({ kind }: { kind: FormKind }) {
               <textarea ref={focusRef} className="input" rows={4} value={form.text} onChange={e => f('text', e.target.value)} placeholder="Describe the real work you want to hand off" />
             </Field>
             <Field label="Project"><select className="input" value={form.scope} onChange={e => f('scope', e.target.value)}>
-              <option value="none">Let the CEO suggest a project</option>
+              <option value="none">Auto-route</option>
               {ongoing.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select></Field>
             <Field label="Hiring"><Chips opts={[['ask', 'Ask me before hiring'], ['auto', 'CEO may hire seats']]} value={form.hire} onPick={v => f('hire', v)} /></Field>
