@@ -8,7 +8,8 @@ import { HermesRuntime } from '../src/hermes.js';
 import { KanbanBoard } from '../src/kanban.js';
 import { OrgSeats } from '../src/orgSeats.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'waypoint-live-'));
+const runnerTemp = process.env.WAYPOINT_LIVE_RUNNER_TEMP;
+const dir = fs.mkdtempSync(path.join(runnerTemp || os.tmpdir(), 'waypoint-live-'));
 const config = loadConfig({ ...process.env, DATA_DIR: dir, DRY_RUN: 'false' }, dir);
 const hermes = new HermesRuntime(config, { info() {}, warn: (...args) => console.warn(...args) });
 const started = Date.now();
@@ -55,5 +56,5 @@ try {
   await hermes.stop().catch(() => undefined);
   throw error;
 } finally {
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  if (!runnerTemp) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 }
