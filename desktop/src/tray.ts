@@ -10,7 +10,7 @@ const windows = process.platform === 'win32';
 const icons = path.join(__dirname, 'icons');
 export const icon = path.join(icons, 'icon.png');
 
-export function installDesktop(win: BrowserWindow, socket: string, data: string, smoke: boolean, restart: (install: () => void) => boolean) {
+export function installDesktop(win: BrowserWindow, socket: string, data: string, smoke: boolean, quitApp: () => void, restart: (install: () => void) => boolean) {
   const file = path.join(app.getPath('userData'), 'desktop.json');
   let prefs = readPreferences(file);
   let menu: Menu;
@@ -77,7 +77,7 @@ export function installDesktop(win: BrowserWindow, socket: string, data: string,
   }
 
   const open: Item = { id: 'open', label: 'Open Waypoint', click: show };
-  const quit: Item = { id: 'quit', label: 'Quit Waypoint', accelerator: 'CmdOrCtrl+Q', click: () => app.quit() };
+  const quit: Item = { id: 'quit', label: 'Quit Waypoint', accelerator: windows ? undefined : 'CmdOrCtrl+Q', click: quitApp };
   const nav: Item[] = [
     { id: 'tasks', label: 'Tasks', accelerator: 'CmdOrCtrl+1', click: () => go('/tasks') },
     { id: 'inbox', label: 'Inbox', accelerator: 'CmdOrCtrl+2', click: () => go('/inbox') },
@@ -87,7 +87,7 @@ export function installDesktop(win: BrowserWindow, socket: string, data: string,
   if (windows) {
     win.webContents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || !input.control || input.shift || input.alt || input.meta) return;
-      const item = [...nav, quit].find(item => item.accelerator?.toLowerCase() === 'cmdorctrl+' + input.key.toLowerCase());
+      const item = nav.find(item => item.accelerator?.toLowerCase() === 'cmdorctrl+' + input.key.toLowerCase());
       if (!item?.id) return;
       event.preventDefault();
       if (!input.isAutoRepeat) menu.getMenuItemById(item.id)?.click();

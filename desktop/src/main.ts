@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { lifecycleLog } from './lifecycle';
 import { findHermes, readRuntime } from './hermesSetup';
 import { changeRuntime } from './changeRuntime';
 import { initialChannel } from './background';
@@ -15,6 +16,7 @@ app.setName('Waypoint');
 if (process.platform === 'win32') app.setAppUserModelId('com.waypoint.desktop');
 if (smoke) app.setPath('userData', smoke);
 const data = app.getPath('userData');
+const record = lifecycleLog(data);
 const workspace = workspacePaths(data);
 if (workspace.imported) {
   const sessionDir = path.join(data, 'imported', 'session');
@@ -38,6 +40,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'waypoint', privileges: {
 
 function fail(error: unknown) {
   if (quitting) return;
+  record('failure');
   exitCode = 1;
   const message = error instanceof Error ? error.message : String(error);
   if (smoke) console.error(message);
@@ -79,6 +82,7 @@ function startService(bin: string | undefined, live: boolean) {
     });
     child.once('exit', code => {
       clearTimeout(timeout);
+      record('service-exit', { code, quitting });
       service = undefined;
       if (quitting) {
         if (installUpdate && !code && !exitCode) {
@@ -130,11 +134,13 @@ async function run() {
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, '../src/preload.cjs') }
   });
   window = win;
+  win.on('session-end', () => record('session-end'));
   win.on('close', event => {
     if (changingWorkspace) return event.preventDefault();
     if (!quitting && desktop?.hideOnClose()) {
       event.preventDefault();
       for (const child of win.getChildWindows()) child.close();
+      record('window-hidden');
       win.hide();
     }
   });
@@ -155,9 +161,16 @@ async function run() {
     openExternal(url);
   });
   win.webContents.on('will-attach-webview', event => event.preventDefault());
-  win.webContents.on('render-process-gone', (_event, details) => fail('Renderer exited: ' + details.reason));
-  desktop = installDesktop(win, socket, workspace.data, !!smoke, install => {
+  win.webContents.on('render-process-gone', (_event, details) => {
+    record('renderer-gone', { reason: details.reason, code: details.exitCode, quitting });
+    fail('Renderer exited: ' + details.reason);
+  });
+  desktop = installDesktop(win, socket, workspace.data, !!smoke, () => {
+    record('quit-menu');
+    app.quit();
+  }, install => {
     if (changingWorkspace || quitting || !service) return false;
+    record('quit-update');
     installUpdate = install;
     app.quit();
     return true;
@@ -185,6 +198,7 @@ async function run() {
       if (smoke) return { error: 'Runtime changes disabled during testing.' };
       changingWorkspace = true;
       if (await changeRuntime(win, id, file, runtime, bin)) {
+        record('quit-runtime');
         restart = true;
         setImmediate(() => app.quit());
         return { restarting: true };
@@ -267,6 +281,8 @@ async function run() {
   desktop.menu.getMenuItemById('open')!.click();
   if (!win.isVisible()) throw new Error('Failed to restore window');
   if (process.platform === 'win32') {
+    if (desktop.menu.getMenuItemById('quit')?.accelerator) throw new Error('Windows quit accelerator registered');
+    if (workspace.imported) await (await import('./shortcutSmoke.js')).testWindowsQuit(win);
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '2', modifiers: ['control'] });
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode: '2', modifiers: ['control'] });
   } else desktop.menu.getMenuItemById('inbox')!.click();
@@ -285,11 +301,21 @@ async function run() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
+  record('started');
+  process.on('uncaughtExceptionMonitor', () => record('main-exception'));
+  app.on('child-process-gone', (_, details) => record('child-gone', {
+    type: details.type, reason: details.reason, code: details.exitCode, quitting
+  }));
   app.on('second-instance', () => desktop?.show());
   app.on('activate', () => desktop?.show());
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => {
+    if (quitting) return;
+    record('quit-last-window');
+    app.quit();
+  });
   app.on('before-quit', event => {
-    if (changingWorkspace) { event.preventDefault(); return; }
+    if (changingWorkspace) { record('quit-blocked'); event.preventDefault(); return; }
+    if (!quitting) record('before-quit');
     if (!service) {
       quitting = true;
       desktop?.dispose();
@@ -301,7 +327,7 @@ else {
     desktop?.dispose();
     if (window && !window.isDestroyed()) window.destroy();
     service.postMessage('shutdown');
-    setTimeout(() => { exitCode = 1; service?.kill(); }, 75000).unref();
+    setTimeout(() => { record('service-timeout'); exitCode = 1; service?.kill(); }, 75000).unref();
   });
   app.whenReady().then(run).catch(fail);
 }
