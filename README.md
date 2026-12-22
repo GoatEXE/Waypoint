@@ -57,7 +57,9 @@ An authenticated provider with an existing model keeps that model. A single avai
 
 On Windows and macOS, closing the window keeps Waypoint and its service running when the tray is available. On Linux, enable **Keep running when window closes** in the Waypoint menu if your desktop displays tray icons. The same menu lets you hide the window on minimize. Open Waypoint again from the launcher, tray or macOS Dock to restore the current window.
 
-Use **Quit Waypoint** or Ctrl+Q (Cmd+Q on macOS) to stop the service and the gateway it started. Ctrl+1 opens Tasks, Ctrl+2 opens Inbox and Ctrl+, opens Settings. Use Cmd on macOS.
+Use **Quit Waypoint** from the tray to stop the service and the gateway it started. Cmd+Q on macOS and Ctrl+Q on Linux also quit. Windows has no Ctrl+Q shortcut. Ctrl+1 opens Tasks, Ctrl+2 opens Inbox and Ctrl+, opens Settings. Use Cmd on macOS.
+
+For unexpected exits, check `lifecycle.jsonl` in the desktop user data folder (`%APPDATA%\Waypoint` on Windows). It records local startup, shutdown and process failure events without message content. Waypoint keeps one previous file at 256 KiB.
 
 On Windows, use keyboard shortcuts or the in-app sidebar for navigation. The tray shows CEO status and task and inbox counts. Under **Desktop options**, enable inbox notifications to receive counts for new blocked tasks, review requests and pod learning reviews while the window is unfocused. Existing items do not trigger startup alerts. Packaged Windows and macOS builds also offer **Open at login**. Both options are off by default on a fresh installation.
 
