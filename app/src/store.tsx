@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom';
+import { createDrafts } from './ceoDrafts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, forgetRecent, recent, type AppConfig, type HermesStatus, type BoardTask, type CeoAttachment, type Pod, type OrganizationInput, type OrganizationState, type Project, type UserInput, type UserState } from './api';
 import { createdBoardTask, ceoLiveUpdated, ceoLoadFailed, ceoLoadStarted, ceoLoadSucceeded, ceoSendFailed, ceoSendStarted, ceoSendSucceeded, cleanCeoMessage, emptyCeoState, type CeoState } from './ceoConversation';
@@ -65,6 +66,17 @@ function initialState(): AppState {
 type Update = Partial<AppState> | ((s: AppState) => Partial<AppState>);
 
 function useAppStore() {
+  const [drafts] = useState(() => createDrafts(() => localStorage, () => window.waypointDesktop?.flushDrafts?.()));
+  useEffect(() => {
+    const hide = () => { if (document.hidden) drafts.flush(); };
+    window.addEventListener('pagehide', drafts.flush);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      window.removeEventListener('pagehide', drafts.flush);
+      document.removeEventListener('visibilitychange', hide);
+      drafts.flush();
+    };
+  }, [drafts]);
   const [state, setRaw] = useState(initialState);
   const set = useCallback((u: Update) => setRaw(s => ({ ...s, ...(typeof u === 'function' ? u(s) : u) })), []);
 
@@ -121,7 +133,11 @@ function useAppStore() {
       return user;
     },
     loadConfig: async () => {
-      try { set({ config: await api.config() }); } catch {   }
+      try {
+        const config = await api.config();
+        drafts.setWorkspace(config.dataDir);
+        set({ config });
+      } catch {   }
     },
     refreshRuntime: async (fresh = false) => {
       try {
@@ -243,7 +259,7 @@ function useAppStore() {
         ceoSendingRef.current.delete(thread);
       }
     },
-  }), [set]);
+  }), [set, drafts]);
 
   useEffect(() => { void actions.loadOrganization(); void actions.loadUser(); void actions.loadProjects(); void actions.loadPods(); void actions.refreshRuntime(true); void actions.loadConfig(); }, [actions]);
   useEffect(() => {
@@ -259,7 +275,7 @@ function useAppStore() {
     tasks: liveTasks(state.resolved),
   }), [state.resolved]);
 
-  return { state, ...derived, ...actions };
+  return { state, drafts, ...derived, ...actions };
 }
 
 type Store = ReturnType<typeof useAppStore>;

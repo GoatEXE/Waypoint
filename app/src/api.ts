@@ -272,7 +272,7 @@ export interface UsageDay { day: number; tasks: number; sessions: number; input:
 export interface UsageReport { available: boolean; days: UsageDay[]; agents: string[]; billing: { apiKey: boolean; subscription: boolean; providers: string[] }; unreadable: string[] }
 export interface UserMemory { available: boolean; entries: string[]; used: number; limit: number; enabled: boolean }
 export type OrganizationInput = Partial<Pick<Organization, 'name' | 'key' | 'ceoName' | 'logo'>>
-export interface AppConfig { dryRun: boolean; serviceName?: string; hermes?: { home?: string } }
+export interface AppConfig { dataDir: string; dryRun: boolean; serviceName?: string; hermes?: { home?: string } }
 export type BoardStatus = 'triage' | 'todo' | 'ready' | 'running' | 'blocked' | 'review' | 'done' | 'archived';
 export interface BoardTask {
   id: string;

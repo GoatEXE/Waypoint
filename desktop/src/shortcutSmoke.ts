@@ -1,5 +1,24 @@
 import type { BrowserWindow } from 'electron';
 
+export async function typeDraft(win: BrowserWindow) {
+  await win.webContents.executeJavaScript(`{
+    const input = document.querySelector('.composer textarea');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'Unsent draft');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }`);
+}
+
+export async function verifyRestoredDraft(win: BrowserWindow) {
+  await win.webContents.executeJavaScript(`(async () => {
+    for (let i = 0; i < 100; i++) {
+      if (document.querySelector('.composer textarea:enabled')?.value === 'Unsent draft') return;
+      await new Promise(resolve => setTimeout(resolve, 40));
+    }
+    throw new Error('Missing CEO draft after restart');
+  })()`);
+  console.log('CEO draft restored after desktop restart');
+}
+
 export async function testWindowsQuit(win: BrowserWindow) {
   const contents = win.webContents;
   await contents.executeJavaScript(`(async () => {

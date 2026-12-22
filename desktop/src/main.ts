@@ -175,9 +175,12 @@ async function run() {
     app.quit();
     return true;
   });
-  function trusted(event: Electron.IpcMainInvokeEvent) {
+  function trusted(event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) {
     return !quitting && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame && event.senderFrame.url.startsWith(home);
   }
+  ipcMain.on('waypoint:flush-drafts', event => {
+    if (trusted(event)) session.defaultSession.flushStorageData();
+  });
   ipcMain.handle('waypoint:choose-folder', async (event, defaultPath) => {
     if (!trusted(event) || typeof defaultPath !== 'string') throw new Error('Folder picker unavailable.');
     const result = await dialog.showOpenDialog(win, { defaultPath, properties: ['openDirectory'] });
@@ -212,6 +215,11 @@ async function run() {
   });
   await win.loadURL(home);
   if (!smoke) return win.show();
+  if (process.env.WAYPOINT_SMOKE_RESTORE === '1') {
+    await (await import('./shortcutSmoke.js')).verifyRestoredDraft(win);
+    desktop.menu.getMenuItemById('quit')!.click();
+    return;
+  }
   if (!workspace.imported) await (await import('./updateSmoke.js')).testUpdateFeed(data);
   const manifest = await control(socket, '/github/manifest', 'POST', Buffer.from('{}'));
   const setup = await manifest.json() as { url: string };
@@ -295,6 +303,7 @@ async function run() {
   if (workspace.imported) {
     desktop.menu.getMenuItemById('background')!.click();
     if (desktop.hideOnClose()) throw new Error('Background mode did not turn off');
+    if (process.platform === 'win32') await (await import('./shortcutSmoke.js')).typeDraft(win);
     win.close();
   } else desktop.menu.getMenuItemById('quit')!.click();
 }
@@ -325,8 +334,16 @@ else {
     if (quitting) return;
     quitting = true;
     desktop?.dispose();
-    if (window && !window.isDestroyed()) window.destroy();
-    service.postMessage('shutdown');
+    const shutdown = () => {
+      session.defaultSession.flushStorageData();
+      service?.postMessage('shutdown');
+    };
+    if (window && !window.isDestroyed()) {
+      const win = window;
+      const timeout = setTimeout(() => win.destroy(), 1500);
+      win.once('closed', () => { clearTimeout(timeout); shutdown(); });
+      win.close();
+    } else shutdown();
     setTimeout(() => { record('service-timeout'); exitCode = 1; service?.kill(); }, 75000).unref();
   });
   app.whenReady().then(run).catch(fail);
