@@ -32,11 +32,20 @@ export async function testWindowsQuit(win: BrowserWindow) {
     };
     document.querySelector('#pane-toggle[aria-expanded="false"]')?.click();
     (await wait(() => document.querySelector('.conversation-bar .btn'))).click();
-    const title = await wait(() => document.querySelector('[aria-label="Conversation title"]'));
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(title, 'Shortcut test');
-    title.dispatchEvent(new Event('input', { bubbles: true }));
-    (await wait(() => title.form.querySelector('button.btn-primary:enabled'))).click();
-    await wait(() => document.querySelector('.composer textarea:enabled'));
+    const composer = await wait(() => document.querySelector('.composer textarea:enabled'));
+    if (composer.value || document.activeElement !== composer) throw new Error('New chat must focus an empty composer');
+    const project = await wait(() => document.querySelector('.thread-project select'));
+    if (project.value || project.disabled) throw new Error('New chat must start without a project');
+    await wait(() => project.options.length === 3);
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(composer, 'Keep this draft');
+    composer.dispatchEvent(new Event('input', { bubbles: true }));
+    for (const option of [1, 2, 0]) {
+      const id = project.options[option].value;
+      project.value = id;
+      project.dispatchEvent(new Event('change', { bubbles: true }));
+      await wait(() => !project.disabled && project.value === id);
+      if (!composer.isConnected || composer.value !== 'Keep this draft') throw new Error('Project change lost the draft');
+    }
   })()`);
   for (const selector of ['.composer textarea', '#pane-toggle']) {
     await contents.executeJavaScript(`{
@@ -54,5 +63,5 @@ export async function testWindowsQuit(win: BrowserWindow) {
       throw new Error('Ctrl+Q did not reach ' + selector);
     }
   }
-  console.log('Windows Ctrl+Q passed in CEO composer and header');
+  console.log('New chat focus, project changes, draft retention and Windows Ctrl+Q passed');
 }

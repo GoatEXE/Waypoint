@@ -213,6 +213,14 @@ async function run() {
       changingWorkspace = false;
     }
   });
+  if (smoke && workspace.imported && process.platform === 'win32' && !process.env.WAYPOINT_SMOKE_RESTORE) {
+    for (const name of ['Alpha', 'Beta']) {
+      const directory = path.join(smoke, name);
+      mkdirSync(directory);
+      const result = await control(socket, '/projects', 'POST', Buffer.from(JSON.stringify({ name, directory })));
+      if (!result.ok) throw new Error('Could not create smoke project');
+    }
+  }
   await win.loadURL(home);
   if (!smoke) return win.show();
   if (process.env.WAYPOINT_SMOKE_RESTORE === '1') {
