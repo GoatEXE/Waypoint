@@ -11,6 +11,7 @@ type Snapshot = {
 declare global {
   interface Window {
     waypointDesktop?: {
+      flushDrafts?(): void;
       chooseFolder(path: string): Promise<string | null>;
       settings(): Promise<Snapshot>;
       apply(id: string): Promise<{ error?: string; restarting?: boolean }>;

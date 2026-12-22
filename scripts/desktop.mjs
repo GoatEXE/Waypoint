@@ -52,6 +52,10 @@ else {
     env.HERMES_PYTHON = path.join(root, 'missing-python');
     env.DRY_RUN = 'true';
     await launch();
+    if (process.platform === 'win32') {
+      env.WAYPOINT_SMOKE_RESTORE = '1';
+      await launch();
+    }
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 5 });
   }

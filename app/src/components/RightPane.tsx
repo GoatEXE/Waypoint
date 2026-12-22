@@ -1,7 +1,7 @@
 import { ArchiveIcon, ArrowLeftIcon, ArrowUpIcon, ChevronRightIcon, CommentDiscussionIcon, FilterIcon, InboxIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, TasklistIcon, UnreadIcon, XIcon } from '@primer/octicons-react';
 import { ActionMenu } from './ActionMenu';
 import { ProjectLabel } from './ProjectAppearance';
-import { useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as D from '../data';
 import { projById, st } from '../model';
@@ -154,7 +154,7 @@ function TasksTab() {
 }
 
 function useDeleteThread(onDeleted: (id: string) => void) {
-  const { state, setCeoThread, forgetCeoTurn, flash } = useStore();
+  const { state, drafts, setCeoThread, forgetCeoTurn, flash } = useStore();
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -168,7 +168,7 @@ function useDeleteThread(onDeleted: (id: string) => void) {
       await api.deleteCeoThread(target);
       forgetCeoTurn(target);
       discardFiles(target);
-      drafts.delete(target);
+      drafts.write(target, '');
       localStorage.removeItem('ceo-seen-' + target);
       localStorage.removeItem('ceo-pin-' + target);
       window.dispatchEvent(new Event('chat-links'));
@@ -184,8 +184,6 @@ function useDeleteThread(onDeleted: (id: string) => void) {
   };
   return { target, busy, error, ask, cancel, confirm };
 }
-
-const drafts = new Map<string, string>();
 
 function ChatForm({ chat, onClose, onSave }: { chat?: CeoThread; onClose: () => void; onSave: (edit: ChatEdit) => Promise<void> }) {
   const { state } = useStore();
@@ -412,13 +410,13 @@ function CeoTab() {
 }
 
 function CeoChat({ settled = false }: { settled?: boolean }) {
-  const { state, loadCeoConversation, sendCeoMessage, flash } = useStore();
+  const { state, drafts, loadCeoConversation, sendCeoMessage, flash } = useStore();
   const nav = useNavigate();
   const health = useRuntimeHealth();
   const id = state.ceoThread;
   const [visibleCount, setVisibleCount] = useState(100);
-  const [draft, changeDraft] = useState(() => drafts.get(id) || '');
-  const setDraft = (text: string) => { changeDraft(text); if (text) drafts.set(id, text); else drafts.delete(id); };
+  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.read(id));
+  useEffect(() => drafts.flush, [drafts, id]);
   const files = useAttachmentDraft(id);
   useEffect(() => {
     const last = state.ceo.messages.at(-1);
@@ -463,9 +461,8 @@ function CeoChat({ settled = false }: { settled?: boolean }) {
     const text = draft.trim();
     if (!canSend) return;
     const attachments = files.ready;
-    setDraft('');
     files.clear();
-    void sendCeoMessage(text, undefined, attachments);
+    void drafts.send(id, () => sendCeoMessage(text, undefined, attachments));
   };
   const onPaste = (e: ReactClipboardEvent) => {
     if (!e.clipboardData.files.length) return;
@@ -538,10 +535,10 @@ function CeoChat({ settled = false }: { settled?: boolean }) {
           <AttachmentTray draft={files} />
           <textarea
             rows={2}
-            value={draft}
+            value={ceo.sending ? '' : draft}
             placeholder={`Message ${agentName}…`}
             disabled={working}
-            onChange={e => setDraft(e.target.value)}
+            onChange={e => drafts.write(id, e.target.value)}
             onPaste={onPaste}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
           />
