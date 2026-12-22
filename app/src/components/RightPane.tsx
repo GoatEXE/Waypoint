@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArrowLeftIcon, ArrowUpIcon, ChevronRightIcon, CommentDiscussionIcon, FilterIcon, InboxIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, TasklistIcon, UnreadIcon, XIcon } from '@primer/octicons-react';
+import { ArchiveIcon, ArrowLeftIcon, ArrowUpIcon, ChevronRightIcon, CommentDiscussionIcon, FilterIcon, FileDirectoryIcon, InboxIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, TasklistIcon, UnreadIcon, XIcon } from '@primer/octicons-react';
 import { ActionMenu } from './ActionMenu';
 import { ProjectLabel } from './ProjectAppearance';
 import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
@@ -185,44 +185,54 @@ function useDeleteThread(onDeleted: (id: string) => void) {
   return { target, busy, error, ask, cancel, confirm };
 }
 
-function ChatForm({ chat, onClose, onSave }: { chat?: CeoThread; onClose: () => void; onSave: (edit: ChatEdit) => Promise<void> }) {
+function ProjectOptions({ selected }: { selected?: string | null }) {
   const { state } = useStore();
-  const [title, setTitle] = useState(chat?.title ?? '');
-  const [project, setProject] = useState(chat?.projectId ?? '');
+  return <>
+    <option value="">No project</option>
+    {state.projects.filter(p => !p.archived || p.id === selected).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+  </>;
+}
+
+function ChatForm({ chat, onClose, onSave }: { chat: CeoThread; onClose: () => void; onSave: (edit: ChatEdit) => Promise<void> }) {
+  const [title, setTitle] = useState(chat.title ?? '');
+  const [project, setProject] = useState(chat.projectId ?? '');
   const [saving, setSaving] = useState(false);
   return <form className="chat-options" onSubmit={e => {
     e.preventDefault();
     if (!title.trim() || saving) return;
     setSaving(true);
-    void onSave({ title: title.trim(), ...(!chat || project !== (chat.projectId ?? '') ? { projectId: project || null } : {}) }).finally(() => setSaving(false));
+    void onSave({ ...(title.trim() !== chat.title ? { title: title.trim() } : {}), ...(project !== (chat.projectId ?? '') ? { projectId: project || null } : {}) }).finally(() => setSaving(false));
   }}>
     <label>Title<input className="input" autoFocus aria-label="Conversation title" placeholder="Conversation title" maxLength={120} value={title} onChange={e => setTitle(e.target.value)} /></label>
     <label>Project (optional)<select className="input" aria-label="Conversation project" value={project} onChange={e => setProject(e.target.value)}>
-      <option value="">No project</option>
-      {state.projects.filter(p => !p.archived || p.id === chat?.projectId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      <ProjectOptions selected={chat.projectId} />
     </select></label>
-    {!chat && <span className="act-hint">Starts a separate chat. Saved CEO memory still applies.</span>}
-    <div className="chat-line"><button className="btn btn-primary" disabled={saving || !title.trim()}>{chat ? 'Save' : 'Create conversation'}</button>
+    <div className="chat-line"><button className="btn btn-primary" disabled={saving || !title.trim()}>Save</button>
       <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button></div>
   </form>;
 }
 
-function ThreadInfo({ thread }: { thread: CeoThread }) {
+function ThreadInfo({ thread, onProject, disabled }: { thread: CeoThread; onProject?: (id: string | null) => void; disabled?: boolean }) {
   const { state } = useStore();
   const project = state.projects.find(p => p.id === thread.projectId);
   const count = thread.taskIds?.length || 0;
-  if (!project && !count && !thread.working) return null;
+  if (!onProject && !project && !count) return null;
   return <span className="thread-row-meta chat-line">
-    {project && <ProjectLabel project={project} />}
+    {onProject ? <label className="thread-project" title={project?.name || 'No project'}>
+      <FileDirectoryIcon size={12} />
+      <select aria-label="Conversation project" disabled={disabled} value={thread.projectId ?? ''} onChange={e => onProject(e.target.value || null)}>
+        <ProjectOptions selected={thread.projectId} />
+      </select>
+    </label> : project && <ProjectLabel project={project} />}
     {!!count && <span className="chat-line"><TasklistIcon size={12} />{count} task{count === 1 ? '' : 's'}</span>}
-    {thread.working && <span className="chat-status"><span className="thread-row-busy" />Working</span>}
   </span>;
 }
 
-function CeoThreadList() {
+function CeoThreadList({ onNew }: { onNew: (id: string) => void }) {
   const { state, setCeoThread, setPane, flash } = useStore();
   const { threads, reload } = useCeoThreads(state.ceo.sending);
-  const [editing, setEditing] = useState<CeoThread | 'new' | null>(null);
+  const [editing, setEditing] = useState<CeoThread | null>(null);
+  const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -248,15 +258,15 @@ function CeoThreadList() {
       const chat = await api.saveChat(id, edit);
       window.dispatchEvent(new Event('chat-links'));
       setEditing(null);
-      if (!id) open(chat.threadId);
+      if (!id) { onNew(chat.threadId); open(chat.threadId); }
       else reload();
     } catch (err) { flash(errorText(err)); }
   };
   if (editing) return <div className="pane-body">
     <div className="conversation-bar"><button className="icon-btn" aria-label="Back" onClick={() => setEditing(null)}><ArrowLeftIcon /></button>
-      <h2>{editing === 'new' ? 'New conversation' : 'Edit conversation'}</h2></div>
-    <ChatForm chat={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)}
-      onSave={edit => save(editing === 'new' ? null : editing.threadId, edit)} />
+      <h2>Edit conversation</h2></div>
+    <ChatForm chat={editing} onClose={() => setEditing(null)}
+      onSave={edit => save(editing.threadId, edit)} />
   </div>;
   const rows = threads.filter(t => t.threadId === 'general' ? t.messageCount : !isTaskThread(t.threadId) || t.messageCount || t.working)
     .map(t => t.threadId === 'general' ? { ...t, settled: true } : t)
@@ -281,8 +291,10 @@ function CeoThreadList() {
           <span className="ellipsis">{title}</span>
           <time>{threadAge(t.updatedAt)}</time>
         </span>
-        <span className="chat-preview ellipsis">{t.lastText ? (t.lastRole === 'user' ? 'You: ' : '') + t.lastText : 'No messages yet'}</span>
-        <ThreadInfo thread={t} />
+        <span className="chat-preview">
+          <span className="ellipsis">{t.lastText ? (t.lastRole === 'user' ? 'You: ' : '') + t.lastText : 'No messages yet'}</span>
+          {t.working && <span className="chat-status">Working</span>}
+        </span>
       </button>
       <ActionMenu label={'Actions for ' + title}>{close => <>
         {!settled && <button role="menuitem" className="user-menu-item" onClick={() => {
@@ -308,7 +320,7 @@ function CeoThreadList() {
     <div className="conversation-bar">
       {settled && <button className="icon-btn" aria-label="Back to conversations" onClick={switchList}><ArrowLeftIcon /></button>}
       <h2>{settled ? 'Settled' : 'Conversations'}</h2>
-      {!settled && <button className="btn btn-ghost sm" onClick={() => setEditing('new')}><PlusIcon /> New chat</button>}
+      {!settled && <button className="btn btn-ghost sm" disabled={creating} onClick={() => { setCreating(true); void save(null, {}).finally(() => setCreating(false)); }}><PlusIcon /> New chat</button>}
     </div>
     <div className="conversation-tools">
       <label><SearchIcon /><input type="search" ref={search} aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={e => setQuery(e.target.value)} />{!query && <kbd>/</kbd>}</label>
@@ -347,7 +359,7 @@ function LinkTasks({ chat, save }: { chat: CeoThread; save: (edit: ChatEdit) => 
   </div>;
 }
 
-function Conversation() {
+function Conversation({ autoFocus }: { autoFocus: boolean }) {
   const { state, setPane, flash } = useStore();
   const nav = useNavigate();
   const { threads, reload } = useCeoThreads(state.ceo.sending);
@@ -357,21 +369,27 @@ function Conversation() {
   const working = state.ceo.sending || !!state.ceo.live || !!chat?.working;
   const [pinned, setPinned] = useState(() => !!localStorage.getItem('ceo-pin-' + current));
   const [panel, setPanel] = useState<'edit' | 'tasks' | null>(null);
+  const [saving, setSaving] = useState(false);
   const toList = () => setPane({ ceoList: true });
   const del = useDeleteThread(toList);
   const save = async (edit: ChatEdit) => {
     try {
+      setSaving(true);
       await api.saveChat(current, edit);
       window.dispatchEvent(new Event('chat-links'));
-      if (edit.title || edit.settled !== undefined) setPanel(null);
+      if (panel === 'edit' || edit.settled !== undefined) setPanel(null);
       reload();
     } catch (err) { flash(errorText(err)); }
+    finally { setSaving(false); }
   };
   const name = threadName(chat, current);
   return <>
-    <div className="thread-head">
+    <div className="thread-head chat-head">
       <button className="thread-back" aria-label="Back to conversations" title="Conversations" onClick={toList}><ArrowLeftIcon /></button>
-      <div className="thread-head-title stack"><span className="ellipsis" title={name}>{name}</span>{chat && <ThreadInfo thread={chat} />}</div>
+      <div className="thread-head-title">
+        <span className="ellipsis" title={name}>{name}</span>
+        {working && <span className="chat-status">Working</span>}
+      </div>
       {named && chat && <button className="thread-back" aria-expanded={panel === 'tasks'} onClick={() => setPanel(panel === 'tasks' ? null : 'tasks')} aria-label="Linked tasks" title="Linked tasks"><TasklistIcon /></button>}
       {current !== 'general' && <ActionMenu label="Thread actions">
         {close => <>
@@ -394,11 +412,13 @@ function Conversation() {
           <button role="menuitem" className="user-menu-item danger" disabled={working} onClick={() => { close(); del.ask(current); }}>Delete thread</button>
         </>}
       </ActionMenu>}
+      {chat && <ThreadInfo thread={chat} disabled={working || saving}
+        onProject={named && panel !== 'edit' ? projectId => void save({ projectId }) : undefined} />}
     </div>
     {panel === 'edit' && chat && <ChatForm chat={chat} onSave={save} onClose={() => setPanel(null)} />}
     {panel === 'tasks' && chat && <LinkTasks chat={chat} save={save} />}
     {del.target === current && <div className="thread-confirm head"><ConfirmPanel copy={deleteThreadCopy(name, ceoNameOf(state.org.organization))} busy={del.busy} error={del.error} onCancel={del.cancel} onConfirm={() => void del.confirm()} /></div>}
-    <CeoChat settled={current === 'general' || chat?.settled} />
+    <CeoChat autoFocus={autoFocus} saving={saving} settled={current === 'general' || chat?.settled} />
     {current === 'general' && <div className="thread-hint">This history is read-only. Start a new chat from Conversations.</div>}
     {named && chat?.settled && <button className="btn btn-ghost" style={{ margin: 14 }} onClick={() => void save({ settled: false })}>Reopen conversation</button>}
   </>;
@@ -406,10 +426,11 @@ function Conversation() {
 
 function CeoTab() {
   const { state } = useStore();
-  return state.pane.ceoList || !state.ceoThread ? <CeoThreadList /> : <Conversation key={state.ceoThread} />;
+  const [created, setCreated] = useState('');
+  return state.pane.ceoList || !state.ceoThread ? <CeoThreadList onNew={setCreated} /> : <Conversation key={state.ceoThread} autoFocus={created === state.ceoThread} />;
 }
 
-function CeoChat({ settled = false }: { settled?: boolean }) {
+function CeoChat({ settled = false, autoFocus, saving }: { settled?: boolean; autoFocus?: boolean; saving?: boolean }) {
   const { state, drafts, loadCeoConversation, sendCeoMessage, flash } = useStore();
   const nav = useNavigate();
   const health = useRuntimeHealth();
@@ -455,7 +476,7 @@ function CeoChat({ settled = false }: { settled?: boolean }) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [ceo.messages.length, ceo.loading, ceo.sending, ceo.pendingMessage, ceo.failedMessage, ceo.sendError, ceo.live?.items.length]);
 
-  const blocked = working || settled || ceo.loading;
+  const blocked = working || saving || settled || ceo.loading;
   const canSend = (Boolean(draft.trim()) || files.ready.length > 0) && !blocked && !files.uploading && !files.failed;
   const send = () => {
     const text = draft.trim();
@@ -534,6 +555,7 @@ function CeoChat({ settled = false }: { settled?: boolean }) {
         <div className={'composer' + (dragging ? ' dragging' : '')} onDragOver={onDragOver} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }} onDrop={onDrop}>
           <AttachmentTray draft={files} />
           <textarea
+            autoFocus={autoFocus}
             rows={2}
             value={ceo.sending ? '' : draft}
             placeholder={`Message ${agentName}…`}
@@ -633,6 +655,7 @@ export function RightPane({ closing = false }: { closing?: boolean }) {
     } else if (document.activeElement === toggle) {
       pane.current?.querySelector<HTMLButtonElement>('.pane-tab.on')?.focus();
     } else if (tab === 'ceo' && last.tab === tab && last.ceoList !== ceoList) {
+      if (!ceoList && document.activeElement?.matches('.composer textarea')) return;
       const target = ceoList ? '.thread-row[aria-current=true]' : '.thread-back';
       const button = pane.current?.querySelector<HTMLButtonElement>(target) ?? pane.current?.querySelector<HTMLButtonElement>('.thread-row');
       button?.focus();

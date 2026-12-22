@@ -651,6 +651,35 @@ test('CEO skill seed describes native seats, the board, and the bridge tools', a
   assert.match(script, /name = ceo \(Waypoint\)/);
 });
 
+test('blank chats derive a title once and keep messages and session through project changes', async () => {
+  const first = new FakeChild();
+  const second = new FakeChild();
+  const { hermes, spawns } = await conversationHermes([first, second]);
+  const chat = await hermes.updateCeoThread(null, {});
+  assert.equal(chat.title, 'New chat');
+  assert.equal(chat.projectId, null);
+  const threadId = chat.threadId;
+  const send = async (child, message, index) => {
+    const response = hermes.sendCeoMessage({ threadId, message });
+    await waitFor(() => spawns.length === index);
+    child.stdout.emit('data', '{"type":"result","session_id":"shared","text":"Ready"}\n');
+    child.emit('close', 0);
+    return response;
+  };
+  await send(first, 'Plan   the\nlaunch', 1);
+  assert.match(first.stdinText, /Project ID: unassigned/);
+  for (const projectId of ['a', 'b', null]) {
+    const updated = await hermes.updateCeoThread(threadId, { projectId });
+    assert.equal(updated.title, 'Plan the launch');
+    assert.equal(updated.projectId, projectId);
+    assert.equal(updated.messageCount, 2);
+  }
+  const next = await send(second, 'Continue', 2);
+  assert.equal(spawns[1][spawns[1].indexOf('--resume') + 1], 'shared');
+  assert.equal(next.messages.length, 4);
+  assert.equal((await hermes.listCeoThreads()).threads.find(t => t.threadId === threadId).title, 'Plan the launch');
+});
+
 test('named chats run independently, stop individually and resume the final session after settling', async () => {
   const first = new FakeChild();
   const second = new FakeChild();

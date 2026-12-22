@@ -260,7 +260,7 @@ os.environ['HERMES_HOME'] = str(home)
     try {
       const chat = threadId === null ? { messages: [], sessionId: null, meta: { createdAt: new Date().toISOString(), taskIds: [], settled: false, projectId: null } } : await this.readCeoConversation(id);
       const meta = chat.meta;
-      if (threadId === null || 'title' in input) {
+      if ('title' in input) {
         if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > 120) throw badRequest('Enter a conversation title up to 120 characters.');
         meta.title = input.title.trim();
       }
@@ -342,9 +342,16 @@ os.environ['HERMES_HOME'] = str(home)
     const turn = { threadId, startedAt: new Date().toISOString(), message: redactSensitiveText(message, [this.config.bridge.token]), attachments: shared, activity: [] };
     this.turns.set(threadId, turn);
     let pendingWritten = false;
+    let original;
     try {
       before = await this.readCeoConversation(threadId);
       if (before.meta?.settled) throw conflict('Reopen this conversation to send messages.');
+      if (before.meta && !before.meta.title) {
+        original = before;
+        const chars = Array.from(turn.message.trim().replace(/\s+/g, ' ') || attachmentsLabel(shared));
+        const title = chars.length > 58 ? chars.slice(0, 57).join('').trimEnd() + '…' : chars.join('');
+        before = { ...before, meta: { ...before.meta, title } };
+      }
       await this.writeCeoConversation({ ...before, messages: capMessages([...before.messages, { role: 'user', text: turn.message, at: turn.startedAt, status: 'sent', ...userExtra }], before.meta ? Infinity : this.config.hermes.ceoMaxMessages) }, threadId);
       pendingWritten = true;
       await this.assertCeoTurnReady();
@@ -376,7 +383,7 @@ os.environ['HERMES_HOME'] = str(home)
         return { threadId, sessionId, reply, messages };
       }
       if (error?.details?.outcomeUnknown) await this.persistCeoOutcomeUnknown(before, turn, error).catch((persistError) => this.logger?.warn?.('ceo_outcome_marker_failed', { message: persistError.message }));
-      else if (pendingWritten) await this.writeCeoConversation(before, threadId).catch((restoreError) => this.logger?.warn?.('ceo_pending_restore_failed', { message: restoreError.message }));
+      else if (pendingWritten) await this.writeCeoConversation(original ?? before, threadId).catch((restoreError) => this.logger?.warn?.('ceo_pending_restore_failed', { message: restoreError.message }));
       throw error;
     } finally {
       this.turns.delete(threadId);
@@ -1183,7 +1190,8 @@ function attachmentsLabel(attachments = []) {
 function threadSummary(id, conversation) {
   const spoken = conversation.messages.filter((message) => message.role !== 'activity');
   const last = spoken.at(-1);
-  return { ...conversation.meta, threadId: id, lastRole: last?.role, messageCount: spoken.length, updatedAt: last?.at || conversation.meta?.createdAt || null, lastText: last ? (last.text || attachmentsLabel(last.attachments)).slice(0, 120) : '' };
+  const meta = conversation.meta && { title: 'New chat', ...conversation.meta };
+  return { ...meta, threadId: id, lastRole: last?.role, messageCount: spoken.length, updatedAt: last?.at || conversation.meta?.createdAt || null, lastText: last ? (last.text || attachmentsLabel(last.attachments)).slice(0, 120) : '' };
 }
 function buildCeoChatArgs(home, sessionId, hermesConfig, conversationName = '') {
   const args = ['chat', '--query-file', '-', '--format', 'stream-json'];
