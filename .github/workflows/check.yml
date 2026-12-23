@@ -19,7 +19,7 @@ jobs:
       packaged: ${{ steps.plan.outputs.packaged }}
       installers: ${{ steps.plan.outputs.installers }}
       live: ${{ steps.plan.outputs.live }}
-      macOnly: ${{ steps.plan.outputs.macOnly }}
+      liveOs: ${{ steps.plan.outputs.liveOs }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -115,7 +115,7 @@ jobs:
     if: needs.plan.outputs.live == 'true'
     uses: ./.github/workflows/live.yml
     with:
-      mac-only: ${{ needs.plan.outputs.macOnly == 'true' }}
+      platforms: ${{ needs.plan.outputs.liveOs }}
 
   check:
     needs: [plan, verify, hermes]

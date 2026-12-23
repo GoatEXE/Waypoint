@@ -3,9 +3,8 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
-      mac-only:
-        type: boolean
-        default: false
+      platforms:
+        type: string
 permissions:
   contents: read
 jobs:
@@ -13,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.mac-only && '["macos-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+        os: ${{ fromJSON(inputs.platforms || '["ubuntu-latest","windows-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:

@@ -9,6 +9,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  hermes:
+    uses: ./.github/workflows/live.yml
+
   build:
     strategy:
       fail-fast: false
@@ -88,7 +91,7 @@ jobs:
             release/beta*.yml
             release/SHA256SUMS-*.txt
   draft:
-    needs: build
+    needs: [build, hermes]
     runs-on: ubuntu-latest
     permissions:
       contents: write

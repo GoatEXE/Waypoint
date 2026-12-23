@@ -30,7 +30,7 @@ Configure signing material in the repository's Actions secrets. Never commit cer
 
 ## Draft and distribution
 
-The Desktop release workflow runs on a pushed version tag. Each native runner checks the tag, runs tests, packages its installers and verifies the release metadata. The final job checks the assembled files and creates a GitHub draft. Drafts remain invisible to normal update checks.
+The Desktop release workflow runs on a pushed version tag. Each native runner checks the tag, runs tests, packages its installers and verifies the release metadata. The final job waits for both the packaged desktop and live Hermes checks on Linux, Windows and macOS before verifying the assembled files and creating a GitHub draft. Drafts remain invisible to normal update checks.
 
 Review the draft before publication. Include the Windows installer, universal Mac DMG and ZIP, Linux AppImage, deb and rpm, all generated blockmaps, platform checksum files and the latest.yml, latest-mac.yml and latest-linux.yml manifests. Keep the original artifact names. The Mac updater needs the ZIP.
 
