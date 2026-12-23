@@ -6,7 +6,7 @@ The source of truth for the desktop version is the root package.json. Stable rel
 
 Beta versions use a numeric suffix such as `0.2.0-beta.1` and a matching `v0.2.0-beta.1` tag. The release workflow marks the draft as a GitHub prerelease. Keep the beta manifests alongside the latest manifests. Stable builds use the plain version and a normal GitHub release. Always increase the version when replacing an installer.
 
-Run the **check** workflow manually to build unsigned installers on Windows, macOS and Linux without creating a release. Each runner verifies the update manifest and exercises the packaged app with fresh and imported profiles. Successful runs retain installers and checksums for seven days. Pull requests and pushes to main use faster unpacked builds.
+Run the **check** workflow manually to build unsigned installers on Windows, macOS and Linux without creating a release. Each runner verifies the update manifest and exercises the packaged app with fresh and imported profiles. Successful runs retain installers and checksums for seven days. Pull requests run checks selected by the changed files. Pushes to main rerun the suite on Linux. Neither uploads builds.
 
 1. Update the root version and lockfile together. Keep the service and renderer versions independent.
 2. Run `npm run check`, then `npm run smoke:desktop`. The smoke test uses isolated temporary data and a local update feed with a corrupted download and a valid fixture. It never runs an installer.
@@ -30,7 +30,7 @@ Configure signing material in the repository's Actions secrets. Never commit cer
 
 ## Draft and distribution
 
-The Desktop release workflow runs on a pushed version tag. Each native runner checks the tag, runs tests, packages its installers and verifies the release metadata. The final job checks the assembled files and creates a GitHub draft. Drafts remain invisible to normal update checks.
+The Desktop release workflow runs on a pushed version tag. Each native runner checks the tag, runs tests, packages its installers and verifies the release metadata. The final job waits for both the packaged desktop and live Hermes checks on Linux, Windows and macOS before verifying the assembled files and creating a GitHub draft. Drafts remain invisible to normal update checks.
 
 Review the draft before publication. Include the Windows installer, universal Mac DMG and ZIP, Linux AppImage, deb and rpm, all generated blockmaps, platform checksum files and the latest.yml, latest-mac.yml and latest-linux.yml manifests. Keep the original artifact names. The Mac updater needs the ZIP.
 

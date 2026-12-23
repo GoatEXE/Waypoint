@@ -45,7 +45,8 @@ Desktop state lives under Electron's Waypoint user data directory in `data/`, `h
 
 - `npm run build` compiles the UI and desktop shell. Run `npm run smoke:desktop` afterwards to launch a hidden window with temporary data, an unused bridge port and Hermes disabled.
 - `npm run package` produces an unpacked app under `release/`. Use `npm run dist` on the target OS for Windows NSIS, macOS DMG and ZIP, or Linux AppImage, deb and rpm packaging. Local builds do not publish releases.
-- CI builds and smoke-tests the unpacked app on each runner. Extract the matching archive before running the executable.
+- Pull requests report one required `check` result. Documentation-only edits get a Git diff check. Code changes run the suite on Linux and Windows, plus a Windows desktop smoke test. Desktop and build changes also exercise the packaged app. Hermes integration changes run live checks with the desktop app’s pinned installer.
+- Mac-specific files, changes near Mac platform code and Mac packaging settings add macOS verification and live tests. Use a `macos/` branch for other code changes that need Mac coverage. Run **check** manually for all three platforms and downloadable unsigned installers.
 
 ## First-run provider selection
 

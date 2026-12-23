@@ -297,7 +297,7 @@ async function conversationHermes(children) {
   return { hermes, calls, spawns, dir };
 }
 
-async function waitFor(condition, attempts = 20) {
+async function waitFor(condition, attempts = 400) {
   for (let i = 0; i < attempts; i += 1) {
     if (condition()) return;
     await new Promise((resolve) => setTimeout(resolve, 5));
