@@ -6,7 +6,7 @@ The source of truth for the desktop version is the root package.json. Stable rel
 
 Beta versions use a numeric suffix such as `0.2.0-beta.1` and a matching `v0.2.0-beta.1` tag. The release workflow marks the draft as a GitHub prerelease. Keep the beta manifests alongside the latest manifests. Stable builds use the plain version and a normal GitHub release. Always increase the version when replacing an installer.
 
-Run the **check** workflow manually to build unsigned installers on Windows, macOS and Linux without creating a release. Each runner verifies the update manifest and exercises the packaged app with fresh and imported profiles. Successful runs retain installers and checksums for seven days. Pull requests and pushes to main use faster unpacked builds.
+Run the **check** workflow manually to build unsigned installers on Windows, macOS and Linux without creating a release. Each runner verifies the update manifest and exercises the packaged app with fresh and imported profiles. Successful runs retain installers and checksums for seven days. Pull requests run checks selected by the changed files. Pushes to main rerun the suite on Linux. Neither uploads builds.
 
 1. Update the root version and lockfile together. Keep the service and renderer versions independent.
 2. Run `npm run check`, then `npm run smoke:desktop`. The smoke test uses isolated temporary data and a local update feed with a corrupted download and a valid fixture. It never runs an installer.
